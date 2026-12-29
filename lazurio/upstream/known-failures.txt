@@ -1,2 +1,11 @@
 # Tests of upstream's that cannot pass here, whatever its release: file, full name of the test (* for all of it), reason; tabs between.
 # A failure belongs here only once it is known to come from what we leave out or add, never because it is in the way.
+scripts/ci-workflow.test.ts	*	reads upstream's .github/workflows, which we do not import
+scripts/docker-image.test.ts	*	reads upstream's .github/workflows, which we do not import
+scripts/testing/workflow-permissions.test.ts	*	reads upstream's .github/workflows, which we do not import
+scripts/ci-scope.test.ts	the repository's import graph runs every test that reads the docs with the docs tests or in static	reads upstream's .github/workflows, which we do not import
+scripts/ci-scope.test.ts	jobs that load only part of the server names the very test files ci.yml's jobs run	reads upstream's .github/workflows, which we do not import
+scripts/testing/verification-docs.test.ts	*	reads enterprise/, which its licence keeps out
+server/testing/worker-port.test.ts	leaves no suite picking a raw random port another worker could pick too	lists enterprise/, which its licence keeps out
+scripts/testing/duration-sequencer.test.ts	vitest shard balance weighs only test files that exist, for each CI platform	weighs test files of enterprise/, which its licence keeps out
+scripts/testing/duration-sequencer.test.ts	vitest shard balance logs its split, and annotates a CI run whose weights match no files	weighs test files of enterprise/, which its licence keeps out
