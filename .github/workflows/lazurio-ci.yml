@@ -25,14 +25,16 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: node scripts/check-layer-imports.mjs
-      - run: pnpm exec vitest run src/lazurio src/components/settings/lazurio-pages.test.ts
+      - run: pnpm exec vitest run src/lazurio src/components/settings/lazurio-pages.test.ts scripts/testing/phone-route-coverage.test.ts
       - run: node --experimental-strip-types lazurio/check-off.mjs
       - run: pnpm exec vite build && pnpm build:server
+      # The runner has Chrome. Clicks through the interface just built.
+      - run: node --experimental-strip-types lazurio/check-off-ui.mjs dist
   # Upstream's whole suite, about a hundred runner minutes: for a taken release (branch take-*) and on request.
   upstream-suite:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'take-')
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix: { shard: [1, 2, 3, 4, 5, 6, 7, 8] }
@@ -43,4 +45,4 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 24, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec vitest run --shard=${{ matrix.shard }}/8
+      - run: lazurio/upstream/suite.sh ${{ matrix.shard }}/8

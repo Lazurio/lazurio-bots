@@ -2,7 +2,7 @@
 // Usage: CHROME=<chrome> node --experimental-strip-types lazurio/check-off-ui.mjs [folder of the built interface, dist by default]
 // A control is dead when its click asks an address of shared/lazurio/areas.ts. The list of controls it met goes to stdout with --list.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -29,16 +29,26 @@ const base = `http://127.0.0.1:${port}`;
 
 // Runs in the page before its own code: writes down every address asked for, and answers questions about what is in sight.
 const inPage = `(() => {
-  try { localStorage.setItem("omb-advanced-mode", "1"); } catch {}
+  // Every load starts from the same first screen: a click that hid the sidebar must not decide what is found after it.
+  try { localStorage.clear(); localStorage.setItem("omb-advanced-mode", "1"); } catch {}
+  // Nothing is written: a click that pauses, renames or deletes would change what the other tabs find. Its address is still noted.
   window.__asked = []; const real = window.fetch;
-  window.fetch = function (input, init) { try { window.__asked.push(new URL(typeof input === "string" ? input : input.url ?? String(input), location.href).pathname); } catch {} return real.apply(this, arguments); };
+  window.fetch = function (input, init) {
+    const path = new URL(typeof input === "string" ? input : input.url ?? String(input), location.href).pathname, method = (init?.method ?? input.method ?? "GET").toUpperCase();
+    window.__asked.push(path);
+    if (method !== "GET" && method !== "HEAD" && path.startsWith("/api/") && !path.startsWith("/api/auth/")) return Promise.resolve(new Response('{"error":"not during this check"}', { status: 503, headers: { "content-type": "application/json" } }));
+    return real.apply(this, arguments);
+  };
   window.open = () => null;
   const shown = (el) => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 1 && r.height > 1 && s.visibility !== "hidden" && s.display !== "none" && !el.disabled && el.getAttribute("aria-disabled") !== "true"; };
   const name = (el) => (el.getAttribute("aria-label") || el.innerText || el.getAttribute("title") || "").replace(/\\s+/g, " ").trim().slice(0, 80);
   const top = () => [...document.querySelectorAll("[role=menu],[role=dialog],[role=alertdialog]")].filter((el) => shown(el)).pop();
+  // Where a control stands: the menu or dialog on top by its name, its heading or its first item. The same control there is tried once.
+  window.__place = () => { const el = top(); if (!el) return ""; const by = el.getAttribute("aria-labelledby"); return name(el.getAttribute("aria-label") ? el : (by && document.getElementById(by.split(" ")[0])) || el.querySelector("h1,h2,h3,[role=menuitem],button") || el); };
   window.__controls = () => [...(top() ?? document).querySelectorAll("button,[role=menuitem],[role=tab],[role=switch],a[href]")].filter(shown)
     .map((el) => { const card = el.closest("[data-settings-block]"); return { el, key: (card ? card.dataset.settingsBlock + " > " : "") + name(el) }; }).filter((c) => !/^$|> $/.test(c.key));
-  window.__click = (key) => { const c = window.__controls().find((c) => c.key === key); if (!c) return false; if (c.el.tagName === "A") c.el.addEventListener("click", (e) => e.preventDefault(), { once: true }); c.el.click(); return true; };
+  window.__spot = (key) => { const c = window.__controls().find((c) => c.key === key); if (!c) return null; if (c.el.tagName === "A") c.el.addEventListener("click", (e) => e.preventDefault(), { once: true });
+    c.el.scrollIntoView({ block: "nearest", inline: "nearest" }); const r = c.el.getBoundingClientRect(); window.__asked.length = 0; return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
 })()`;
 
 const connect = async (address) => { const socket = new WebSocket(address); await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail; }); return socket; };
@@ -58,6 +68,12 @@ async function tab() {
   });
   const run = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result?.result?.value;
   await send("Page.enable"); await send("Page.addScriptToEvaluateOnNewDocument", { source: inPage });
+  // A real press and release: menus open on the press, which an element's own click() never sends.
+  const click = async (key) => {
+    const spot = await run(`window.__spot?.(${JSON.stringify(key)})`); if (!spot) return false;
+    for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...spot, ...(type === "mouseMoved" ? {} : { button: "left", clickCount: 1 }) });
+    return true;
+  };
   const keys = async () => (await run("window.__controls?.().map((c) => c.key)")) ?? [];
   /** The page has settled once what is in sight stops changing. */
   const settle = async () => { let last = ""; for (let i = 0; i < 25; i++) { await wait(120); const now = JSON.stringify(await keys()); if (now === last && now !== "[]") return; last = now; } };
@@ -69,27 +85,33 @@ async function tab() {
       if (i === 4) throw new Error(`the page did not come up: ${await run("document.body.innerText.slice(0, 400)")}`);
     }
     await settle();
-    for (const step of path) { if (!await run(`window.__click(${JSON.stringify(step)})`)) return false; await settle(); }
+    for (const step of path) { if (!await click(step)) return false; await settle(); }
     return true;
   };
   const offer = await fetch(`${base}/api/auth/pairing`, { method: "POST", body: JSON.stringify({ scopes: ["admin", "client"] }), headers: { "content-type": "application/json", origin: base } }).then((r) => r.json());
   await send("Page.navigate", { url: `${base}/pair#code=${offer.code ?? offer.pairing?.code}` });
-  await until("the pairing page", () => run("window.__click?.('Connect')")); await until("the paired page", () => run("location.pathname === '/' && window.__controls?.().length > 3"), 15_000).catch(async (error) => { throw new Error(`${error.message}: ${await run("location.href + ' ' + document.body.innerText.slice(0, 300) + ' | ' + window.__controls?.().map((c) => c.key) + ' | ' + window.__asked")}`); });
-  return { run, keys, settle, open };
+  await until("the pairing page", () => click("Connect")); await until("the paired page", () => run("location.pathname === '/' && window.__controls?.().length > 3"), 15_000).catch(async (error) => { throw new Error(`${error.message}: ${await run("location.href + ' ' + document.body.innerText.slice(0, 300) + ' | ' + window.__controls?.().map((c) => c.key) + ' | ' + window.__asked")}`); });
+  return { run, keys, settle, open, click };
 }
 
-const dead = new Map(), seen = new Set(), met = [];
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { browser.kill(); server.kill(); rmSync(home, { recursive: true, force: true }); process.exit(130); });
+const dead = new Map(), seen = new Set(), met = [], missed = [];
 try {
   await until("the server", () => fetch(`${base}/api/health`).then((r) => r.ok)); await until("the browser", () => fetch(`http://127.0.0.1:${debug}/json/version`).then((r) => r.ok));
+  const send = (path, body) => fetch(base + path, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json", origin: base } }).then((r) => r.json());
+  const made = await send("/api/bots", { name: "Probe" }); await send(`/api/bots/${(made.bot ?? made).id}/messages`, { text: "Hello" });
   // From the first screen into every menu, page and dialog; the same control in the same place is tried once.
   // A click is followed only into what it newly brought into sight, so the menus around a page are not tried again on every page.
   const queue = [{ path: [], fresh: null }]; let busy = 0;
-  const DEPTH = 4;
-  const claim = (path, keys, fresh) => keys.filter((key) => { const id = path.length > 1 ? `${path.at(-1)} / ${key}` : key; if (fresh && !fresh.includes(key) || seen.has(id)) return false; seen.add(id); met.push([...path, key].join(" › ")); return true; });
+  const DEPTH = 5;
+  // Bots made on the way have names of their own; a control of one is the control of all.
+  let names = []; const learn = async () => { const { bots = [] } = await fetch(`${base}/api/bots`).then((r) => r.json()).catch(() => ({})); names = bots.map((bot) => bot.name).sort((a, b) => b.length - a.length); };
+  const plain = (key) => names.reduce((text, name) => text.replaceAll(name, "•"), key).replace(/\d+/g, "#").replace(/^Add .+, .+/, "Add a template");
+  const claim = (path, keys, fresh, place) => keys.filter((shown) => { const key = plain(shown), id = `${plain(place ?? "")} / ${key}`; if (fresh && !fresh.includes(shown) || seen.has(id)) return false; seen.add(id); met.push([...path, key].join(" › ")); return true; });
   // What the page asks by itself, with nobody clicking, is not the doing of a control.
-  const byItself = new Set();
+  // Settings ask about updates and the team map about desktops as they open; what would show the answer is hidden.
+  const byItself = new Set(["/api/updates/check", "/api/team-computers"]);
   const watcher = await tab(); await watcher.open([]); await wait(8_000); for (const path of await watcher.run("window.__asked") ?? []) byItself.add(path);
-  const click = (page, key) => page.run(`window.__asked.length = 0; window.__click(${JSON.stringify(key)})`);
   const worker = async () => {
     const page = await tab();
     for (;;) {
@@ -98,13 +120,14 @@ try {
       const { path, fresh } = next; busy++;
       if (list) console.log(`${Math.round(performance.now() / 1000)} s  ${met.length} tried, ${queue.length} waiting  ${path.join(" › ") || "the first screen"}`);
       try {
-        if (!await page.open(path)) continue;
-        for (const key of claim(path, await page.keys(), fresh)) {
+        if (!await page.open(path)) { if (next.again) missed.push(path.join(" › ")); else queue.push({ ...next, again: true }); continue; }
+        await learn();
+        for (const key of claim(path, await page.keys(), fresh, await page.run("window.__place()"))) {
           // Signing out ends the visit; everything else happens on data made for this check.
           if (/^(Sign out|Close|Close settings)$/.test(key)) continue;
           let before = await page.keys();
           if (!before.includes(key)) { if (!await page.open(path)) break; before = await page.keys(); }
-          if (!await click(page, key)) continue;
+          if (!await page.click(key)) { missed.push([...path, key].join(" › ")); continue; }
           await page.settle();
           const off = [...new Set((await page.run("window.__asked") ?? []).filter((asked) => routeOff(asked) && !byItself.has(asked)))];
           if (off.length) { dead.set([...path, key].join(" › "), off); console.error(`DEAD  ${[...path, key].join(" › ")}  →  ${off.join(" ")}`); }
@@ -120,5 +143,11 @@ try {
   browser.kill(); server.kill(); await wait(500); rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
 if (list) for (const line of met.sort()) console.log(line);
-console.log(`${met.length} controls tried, ${dead.size} lead to what is off`);
-process.exit(dead.size || met.length < 100 ? 1 : 0);
+for (const path of missed) console.log(`gone before it was tried  ${path}`);
+// A check that did not get into Settings proves nothing about them.
+const words = JSON.parse(readFileSync(join(root, "src/locales/en.json"), "utf8"));
+const unseen = ["sidebar.menu.settings", "settings.group.ai", "settings.page.features", "settings.page.importExport", "settings.section.people", "settings.section.appearance", "sidebar.nav.automations"]
+  .map((key) => words[key]).filter((word) => !met.some((path) => path.endsWith(word)));
+if (unseen.length) console.error(`NOT REACHED  ${unseen.join(", ")}`);
+console.log(`${met.length} controls tried, ${missed.length} gone before that, ${dead.size} lead to what is off`);
+process.exit(dead.size || unseen.length ? 1 : 0);

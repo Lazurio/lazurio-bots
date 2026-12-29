@@ -17,6 +17,12 @@ it("hides a control by its label and leaves what a person named alike", () => {
   expect([...document.querySelectorAll("[data-lazurio-off]")].map((element) => element.id)).toEqual(["apps", "tab"]);
 });
 
+it("hides a label that carries a name", () => {
+  document.body.innerHTML = `<button id="grok">Sign in to Grok</button><button id="bare">Sign in to </button><button id="other">Sign out</button>`;
+  hideOffControls(document, new Map([["Sign in to {name}", "button"]]));
+  expect([...document.querySelectorAll("[data-lazurio-off]")].map((element) => element.id)).toEqual(["grok"]);
+});
+
 it("knows every part and every search entry it hides", () => {
   const text = Object.values(sources).join("\n");
   // The account's group and the features' switches are written with a variable; the types and texts beside them name the word.
