@@ -8,6 +8,7 @@ import type { LocaleKey } from "@/locales";
 import { reportModelgoOffer } from "@/lib/modelgo-offer";
 import type { ProviderIconPreset } from "../../../shared/provider-icon";
 import { MODELGO_URL } from "../../../shared/modelgo";
+import { keyOff } from "../../../shared/lazurio/areas";
 
 export type KeySectionId = "ai" | "servers" | "voice" | "computers" | "apps" | "helpers";
 
@@ -283,7 +284,7 @@ export function savedState(entry: KeyEntry, config: ConfigStatus | null | undefi
  * hidden. */
 export function keyHidden(id: KeyId, config: ConfigStatus | null | undefined): boolean {
   // Its row is in Features → External memory, under the switch that turns it on.
-  if (id === "hindsight") return true;
+  if (id === "hindsight" || keyOff(id)) return true;
   // Pictures use the provider's connection, so a key for pictures alone is not asked for: its row shows only while one is saved.
   if (id === "imageOpenai") return (config?.savedKeys?.openaiImageApiKey?.configured ?? config?.imageGen?.openaiConfigured) !== true;
   if (id === "imageGemini") return (config?.savedKeys?.geminiImageApiKey?.configured ?? config?.imageGen?.geminiConfigured) !== true;

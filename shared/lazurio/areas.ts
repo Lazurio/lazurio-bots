@@ -19,6 +19,10 @@ export interface OffArea {
   blocks?: readonly string[];
   /** Entries of the search in Settings (settings-index.ts) that would open such a part. */
   search?: readonly string[];
+  /** Parts of a bot's own Access page (AccessPart in src/components/bot-settings/AccessSection.tsx). */
+  access?: readonly string[];
+  /** Rows among the keys (src/components/keys/key-catalog.ts). */
+  keys?: readonly string[];
   /** First word of an `openmausbot` command. */
   commands?: readonly string[];
   /** Options of a command that stays. */
@@ -38,6 +42,8 @@ export const OFF_AREAS: readonly OffArea[] = [
       "internal/connectors", "internal/mcp-servers", "internal/x", "internal/research", "internal/hindsight", "internal/email", "internal/icloudcalendar", "internal/device"),
     blocks: ["apps", "external-memory", "grok-move"],
     search: ["apps", "external-memory", "grok-move", "ai-apps"],
+    access: ["apps", "phone", "mcp", "xResearch"],
+    keys: ["composio", "treg", "postiz", "hindsight"],
   },
   {
     id: "sign-ins",
@@ -47,6 +53,7 @@ export const OFF_AREAS: readonly OffArea[] = [
       "instances/*/leftover-files", "team-library/cursor/sign-in", "internal/fill-login", "internal/request-sign-in", "internal/signed-in"),
     pages: ["vault", "account"],
     blocks: ["account"],
+    keys: ["onePassword"],
   },
   {
     id: "cloud",
@@ -72,12 +79,15 @@ export const OFF_AREAS: readonly OffArea[] = [
     routes: api("shared-computers", "desktop/shared-computer-control", "team-computers", "computers", "local-computer", "bots/*/computer", "bots/*/local-computer", "boat", "box",
       "internal/computer", "internal/computer-asks", "internal/computer-control", "internal/shared-computers", "internal/vm-exec", "internal/cloud-computer", "internal/lent", "internal/meetings"),
     pages: ["desktops"],
+    access: ["worksOn"],
+    keys: ["box", "vps"],
     commands: ["computers"],
   },
   {
     id: "browser",
     why: "One Environment has one browser. A bot works in it through agent-browser, with a session of its own.",
     routes: api("bots/*/browser", "browser-sites", "browser-engine", "internal/browser", "internal/mcp-http/browser"),
+    access: ["browser"],
     commands: ["browser"],
   },
   {
@@ -114,6 +124,10 @@ export const layerOn = (): boolean => LAYER && Reflect.get(globalThis, "lazurioL
 
 export const OFF_BLOCKS: ReadonlySet<string> = new Set(OFF_AREAS.flatMap((area) => area.blocks ?? []));
 const OFF_SEARCH: ReadonlySet<string> = new Set(OFF_AREAS.flatMap((area) => area.search ?? []));
+const OFF_ACCESS: ReadonlySet<string> = new Set(OFF_AREAS.flatMap((area) => area.access ?? []));
+const OFF_KEYS: ReadonlySet<string> = new Set(OFF_AREAS.flatMap((area) => area.keys ?? []));
+export const accessPartOff = (part: string): boolean => layerOn() && OFF_ACCESS.has(part);
+export const keyOff = (id: string): boolean => layerOn() && OFF_KEYS.has(id);
 export function hideOffEntries<T extends { id: string }>(entries: readonly T[]): readonly T[] {
   return layerOn() ? entries.filter((entry) => !OFF_SEARCH.has(entry.id)) : entries;
 }

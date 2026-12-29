@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 
 import { api } from "@/state/store";
+import { layerOn } from "../../shared/lazurio/areas";
 
 export interface McpServerSummary {
   name: string;
@@ -58,7 +59,7 @@ const NONE = { servers: [] as McpServerSummary[], error: false };
 
 /** `here` false: for a bot of another place, whose servers are that place's: this computer's are never read for it. */
 export function useMcpServers(here = true): { servers: McpServerSummary[] | null; error: boolean; refresh: () => Promise<McpServerSummary[]> } {
-  const current = useSyncExternalStore(subscribe, snapshot, snapshot);
+  const current = useSyncExternalStore(subscribe, snapshot, snapshot); here = here && !layerOn();
   useEffect(() => {
     if (here) void loadMcpServers(true);
   }, [here]);

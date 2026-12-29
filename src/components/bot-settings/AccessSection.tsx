@@ -8,6 +8,7 @@ import { VpsAliasField } from "./VpsAliasField";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
+import { accessPartOff } from "../../../shared/lazurio/areas";
 import { mcpServersForBot, mcpServersOfBot, mcpSwitch, useMcpServers } from "@/lib/mcp-servers";
 import { instanceSupportsLocalComputer, localComputerDisabledReason, localComputerSelectable } from "@/lib/local-computer";
 import { placeBlocked, placeFacts, placeHasIssue, placeViewFor, usePlaceSeat, type PlaceSeat } from "@/lib/place-view";
@@ -678,7 +679,7 @@ export function AccessSection({
   const webhooks = state.webhooks.filter((webhook) => webhook.botId === bot.id);
   const alwaysAllow = bot.alwaysAllow ?? [];
   const aiName = (id: string) => state.instances.find((instance) => instance.instanceId === id)?.displayName;
-  const shows = (part: AccessPart) => !parts || parts.includes(part);
+  const shows = (part: AccessPart) => !accessPartOff(part) && (!parts || parts.includes(part));
 
   return (
     <div className="flex flex-col gap-4">
