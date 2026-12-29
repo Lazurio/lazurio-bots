@@ -31,7 +31,9 @@ It imports, merges, builds and checks, and stops at the first thing that needs a
   to `shared/lazurio/areas.ts`. Then `surface.mjs --write` records the decision.
 - **`off`** names what answers although it should not.
 
-Then open a pull request. Upstream's own suite runs there. Checks and the review are never skipped to save time.
+Then open a pull request from the branch `take-<tag>`. Upstream's own suite runs there. Checks and the review are never skipped
+to save time. Merge it with a merge commit: a squash would cut `main` off from `upstream`, and the next release would conflict
+everywhere.
 
 The time of every step is in `lazurio/upstream/takeovers/<tag>.tsv`.
 

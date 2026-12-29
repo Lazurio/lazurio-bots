@@ -1,5 +1,6 @@
 name: Lazurio CI
 on:
+  workflow_dispatch:
   pull_request:
   push:
     branches: [main]
@@ -28,7 +29,9 @@ jobs:
       - run: pnpm exec vitest run src/lazurio src/components/settings/lazurio-pages.test.ts
       - run: node --experimental-strip-types lazurio/check-off.mjs
       - run: pnpm exec vite build && pnpm build:server
+  # Upstream's whole suite, about a hundred runner minutes: for a taken release (branch take-*) and on request.
   upstream-suite:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'take-')
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
