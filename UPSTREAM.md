@@ -34,7 +34,7 @@ It imports, merges, builds and checks, and stops at the first thing that needs a
 `announcements/thread-rows.json` on upstream's `main` is its emergency brake for how conversations are stored. We do not follow
 it on our own: when it names a version we run, the next takeover or a fix of ours answers it.
 
-Then open a pull request from the branch `take-<tag>`. When its head is final, start upstream's own suite once: `gh workflow run lazurio-ci.yml --ref take-<tag>` (about 300 runner minutes, 40 minutes on the clock). Checks and the review are never skipped
+Then open a pull request from the branch `take-<tag>`. When its head is final, start upstream's own suite once: `gh workflow run lazurio-ci.yml --ref take-<tag>` (about 300 runner minutes, 40 minutes on the clock), or run `lazurio/upstream/suite.sh all/6` in a checkout nobody works in. Checks and the review are never skipped
 to save time. Merge it with a merge commit: a squash would cut `main` off from `upstream`, and the next release would conflict
 everywhere.
 
