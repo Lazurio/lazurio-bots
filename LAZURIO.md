@@ -39,5 +39,6 @@ node --experimental-strip-types lazurio/check-off.mjs
 A test or a server started by hand needs a data folder of its own (`OMB_DATA_DIR`) and its own ports (`OMB_PORT`,
 `OMB_WEBHOOK_PORT`). Never point it at the data of a running installation.
 
-Upstream's own tests run without the layer (`VITEST` is set), so they keep saying whether upstream's code works. Ours turn it
-on with `LAZURIO_LAYER=1`.
+Upstream's own tests run without the layer, so they keep saying whether upstream's code works with our seams in it:
+`lazurio/upstream/suite.sh 1/8`, in a checkout nobody works in. What cannot pass here is in `lazurio/upstream/known-failures.txt`
+with its reason. Our own tests run with the layer on, as every server does.

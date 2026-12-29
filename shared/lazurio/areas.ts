@@ -3,6 +3,8 @@
 // Upstream's code stays as it is: a new release merges without repairs in files that would import something removed.
 // The server and the interface both read this list. Importing it does nothing.
 
+import { LAYER } from "./on.ts";
+
 export interface OffArea {
   id: string;
   why: string;
@@ -12,6 +14,10 @@ export interface OffArea {
   routes?: readonly string[];
   /** Pages of Settings (src/components/settings/settings-pages.ts). */
   pages?: readonly string[];
+  /** Parts of a page that stays: their data-settings-block, data-settings-group, data-import-section, data-glance or data-feature-switch. */
+  blocks?: readonly string[];
+  /** Entries of the search in Settings (settings-index.ts) that would open such a part. */
+  search?: readonly string[];
   /** First word of an `openmausbot` command. */
   commands?: readonly string[];
   /** Options of a command that stays. */
@@ -26,6 +32,8 @@ export const OFF_AREAS: readonly OffArea[] = [
     routes: ["/api/connectors", "/api/highlevel", "/api/mcp/servers", "/api/setup-import", "/api/app-triggers", "/api/x", "/api/phones", "/api/helpers/suggestion", "/api/bots/*/outbound",
       "/api/email", "/api/icloud-calendar", "/api/postiz", "/api/network-connectors", "/api/telegram", "/api/slack", "/api/hindsight",
       "/api/internal/connectors", "/api/internal/mcp-servers", "/api/internal/x", "/api/internal/research", "/api/internal/hindsight", "/api/internal/email", "/api/internal/icloudcalendar", "/api/internal/device"],
+    blocks: ["apps", "external-memory", "grok-move"],
+    search: ["apps", "external-memory", "grok-move", "ai-apps"],
   },
   {
     id: "sign-ins",
@@ -34,6 +42,7 @@ export const OFF_AREAS: readonly OffArea[] = [
     routes: ["/api/logins", "/api/google-sign-in", "/api/instances/antigravity-accounts", "/api/instances/chatgpt-accounts", "/api/instances/claude-accounts", "/api/instances/*/auth", "/api/instances/*/install",
       "/api/instances/*/leftover-files", "/api/team-library/cursor/sign-in", "/api/internal/fill-login", "/api/internal/request-sign-in", "/api/internal/signed-in"],
     pages: ["vault", "account"],
+    blocks: ["account"],
   },
   {
     id: "cloud",
@@ -48,6 +57,8 @@ export const OFF_AREAS: readonly OffArea[] = [
     routes: ["/api/companion", "/api/usb-phones"],
     pages: ["devices"],
     options: ["--tunnel", "--relay", "--tailscale", "--domain"],
+    blocks: ["devices", "address", "mausbot-mcp"],
+    search: ["domain", "mausbot-mcp"],
   },
   {
     id: "computers",
@@ -71,11 +82,14 @@ export const OFF_AREAS: readonly OffArea[] = [
     tools: ["report_bug", "publish_page", "unpublish_page", "publish_app", "check_app_hosting", "share"],
     routes: ["/api/published-pages", "/api/published-apps", "/api/bug-reports", "/api/internal/pages", "/api/internal/apps", "/api/internal/devs", "/api/internal/share", "/api/announcements"],
     pages: ["privacy"],
+    blocks: ["promotions"],
+    search: ["promotions"],
   },
   {
     id: "updates",
     why: "Lazurio brings a new release of Bots and of the command-line tools, tested. /api/updates/hold stays: it lets a restart wait for work under way.",
     routes: ["/api/updates/check", "/api/updates/server", "/api/updates/engines", "/api/updates/clis"],
+    blocks: ["version"],
   },
 ];
 
@@ -91,9 +105,13 @@ export function routeOff(path: string): boolean {
   return OFF_ROUTES.some((route) => route.length <= parts.length && route.every((part, i) => part === "*" || part === parts[i]));
 }
 
-/** Upstream's own tests expect everything switched on. Only they run without the layer; a server never does. */
-export function layerOn(env: Record<string, string | undefined> = typeof process === "undefined" ? {} : process.env): boolean {
-  return env.VITEST === undefined || env.LAZURIO_LAYER === "1";
+/** Off only in a checkout prepared for upstream's suite, or inside a script that lists what upstream has (surface.mjs). */
+export const layerOn = (): boolean => LAYER && Reflect.get(globalThis, "lazurioLayer") !== false;
+
+export const OFF_BLOCKS: ReadonlySet<string> = new Set(OFF_AREAS.flatMap((area) => area.blocks ?? []));
+const OFF_SEARCH: ReadonlySet<string> = new Set(OFF_AREAS.flatMap((area) => area.search ?? []));
+export function hideOffEntries<T extends { id: string }>(entries: readonly T[]): readonly T[] {
+  return layerOn() ? entries.filter((entry) => !OFF_SEARCH.has(entry.id)) : entries;
 }
 
 /** The pages of what is off are never shown: not in the list, in search, or through an old link. */

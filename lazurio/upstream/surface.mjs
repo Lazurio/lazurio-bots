@@ -4,7 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-process.env.VITEST = "1"; // everything upstream has, before the layer takes anything away
+globalThis.lazurioLayer = false; // everything upstream has, before the layer takes anything away
 const root = new URL("../..", import.meta.url).pathname;
 const file = join(root, "lazurio/upstream/surface.json");
 const read = (path) => readFileSync(join(root, path), "utf8");
