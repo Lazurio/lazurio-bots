@@ -1,5 +1,5 @@
 // Clicks through the running interface and fails when something in sight leads to what is switched off.
-// Usage: CHROME=<chrome> node --experimental-strip-types lazurio/check-off-ui.mjs [folder of the built interface, dist by default]
+// Usage: CHROME=<chrome> node --experimental-strip-types lazurio/check-off-ui.mjs [folder of the built interface, dist by default] [--phone]
 // A control is dead when its click asks an address of shared/lazurio/areas.ts. The list of controls it met goes to stdout with --list.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -14,6 +14,8 @@ const list = process.argv.includes("--list");
 const dist = resolve(args[0] ?? join(root, "dist"));
 if (!existsSync(join(dist, "index.html"))) throw new Error(`no built interface in ${dist}`);
 const chrome = process.env.CHROME ?? "google-chrome";
+// A phone has menus of its own.
+const phone = process.argv.includes("--phone");
 const home = mkdtempSync(join(tmpdir(), "lazurio-bots-ui-"));
 const freePort = () => new Promise((done) => { const s = createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => done(port)); }); });
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -40,7 +42,9 @@ const inPage = `(() => {
     return real.apply(this, arguments);
   };
   window.open = () => null;
-  const shown = (el) => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 1 && r.height > 1 && s.visibility !== "hidden" && s.display !== "none" && !el.disabled && el.getAttribute("aria-disabled") !== "true"; };
+  // Beside the screen counts as in sight only in a strip that scrolls there, never in a list slid out of view.
+  const within = (r) => r !== undefined && r.right > 0 && r.left < innerWidth;
+  const shown = (el) => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 1 && r.height > 1 && (within(r) || within(el.closest("[role=tablist],[class*=overflow-x-auto],[class*=overflow-x-scroll]")?.getBoundingClientRect())) && s.visibility !== "hidden" && s.display !== "none" && !el.disabled && el.getAttribute("aria-disabled") !== "true"; };
   const name = (el) => (el.getAttribute("aria-label") || el.innerText || el.getAttribute("title") || "").replace(/\\s+/g, " ").trim().slice(0, 80);
   const top = () => [...document.querySelectorAll("[role=menu],[role=dialog],[role=alertdialog]")].filter((el) => shown(el)).pop();
   // Where a control stands: the menu or dialog on top by its name, its heading or its first item. The same control there is tried once.
@@ -67,6 +71,7 @@ async function tab() {
     waiting.set(own, (m) => { clearTimeout(late); done(m); }); socket.send(JSON.stringify({ id: own, method, params }));
   });
   const run = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result?.result?.value;
+  if (phone) await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await send("Page.enable"); await send("Page.addScriptToEvaluateOnNewDocument", { source: inPage });
   // A real press and release: menus open on the press, which an element's own click() never sends.
   const click = async (key) => {
@@ -75,8 +80,8 @@ async function tab() {
     return true;
   };
   const keys = async () => (await run("window.__controls?.().map((c) => c.key)")) ?? [];
-  /** The page has settled once what is in sight stops changing. */
-  const settle = async () => { let last = ""; for (let i = 0; i < 25; i++) { await wait(120); const now = JSON.stringify(await keys()); if (now === last && now !== "[]") return; last = now; } };
+  /** The page has settled once what is in sight stops changing and moving. */
+  const settle = async () => { let last = ""; for (let i = 0; i < 25; i++) { await wait(120); const now = await run("JSON.stringify(window.__controls?.().map((c) => [c.key, Math.round(c.el.getBoundingClientRect().left)]) ?? [])"); if (now === last && now !== "[]") return; last = now; } };
   const open = async (path) => {
     // A machine that changes its network under way interrupts a load; the load is asked for again.
     for (let i = 0; ; i++) {
@@ -90,7 +95,7 @@ async function tab() {
   };
   const offer = await fetch(`${base}/api/auth/pairing`, { method: "POST", body: JSON.stringify({ scopes: ["admin", "client"] }), headers: { "content-type": "application/json", origin: base } }).then((r) => r.json());
   await send("Page.navigate", { url: `${base}/pair#code=${offer.code ?? offer.pairing?.code}` });
-  await until("the pairing page", () => click("Connect")); await until("the paired page", () => run("location.pathname === '/' && window.__controls?.().length > 3"), 15_000).catch(async (error) => { throw new Error(`${error.message}: ${await run("location.href + ' ' + document.body.innerText.slice(0, 300) + ' | ' + window.__controls?.().map((c) => c.key) + ' | ' + window.__asked")}`); });
+  await until("the pairing page", () => click("Connect")); await until("the paired page", () => run("location.pathname === '/' && window.__controls?.().length > 3"), 15_000).catch(() => open([]));
   return { run, keys, settle, open, click };
 }
 

@@ -12,7 +12,7 @@ concurrency:
 jobs:
   lazurio:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
         with: { fetch-depth: 0, persist-credentials: false }
@@ -30,6 +30,7 @@ jobs:
       - run: pnpm exec vite build && pnpm build:server
       # The runner has Chrome. Clicks through the interface just built.
       - run: node --experimental-strip-types lazurio/check-off-ui.mjs dist
+      - run: node --experimental-strip-types lazurio/check-off-ui.mjs dist --phone
   # Upstream's whole suite takes about 300 runner minutes, so no push starts it. Once per taken release, on its final head:
   #   gh workflow run lazurio-ci.yml --ref take-v<version>
   upstream-suite:
