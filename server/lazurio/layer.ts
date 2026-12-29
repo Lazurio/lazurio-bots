@@ -4,7 +4,7 @@ import type { ManagedPolicy } from "../managed-policy.ts";
 import { PASS, type RouteHandler } from "../routes/pass.ts";
 import { layerOn, OFF_TOOLS, routeOff } from "../../shared/lazurio/areas.ts";
 
-/** Upstream's policy for a managed installation, held from the start: no computers, apps or remote access of its own. */
+/** Upstream's policy for a managed installation, held from the start: no computers or apps of its own. */
 export function lazurioPolicy(): ManagedPolicy | null {
   if (!layerOn()) return null;
   return {
@@ -16,7 +16,8 @@ export function lazurioPolicy(): ManagedPolicy | null {
     allowedEngines: "all",
     mcp: { allowCustom: true, allowlist: [] },
     computers: { thisComputer: false, localVm: false, box: false, vps: false },
-    remoteAccess: false,
+    // Everyone reaches an Environment through a browser, which is remote access here. Tunnels and relays are off by themselves.
+    remoteAccess: true,
     apps: { allowAll: false, allowlist: [] },
   };
 }
@@ -42,3 +43,6 @@ export function withoutOffTools<T extends { name: string }>(tools: T[]): T[] {
 
 /** The bots of an Environment are the ones its people make; upstream adds no helper that cannot be deleted. */
 export const lazurioWithoutHelper = (): boolean => layerOn();
+
+/** No phone hangs on an Environment: its bots get no tools for one. */
+export const lazurioWithoutPhone = (): boolean => layerOn();

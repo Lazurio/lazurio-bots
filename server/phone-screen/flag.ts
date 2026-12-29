@@ -1,3 +1,4 @@
+import { lazurioWithoutPhone } from "../lazurio/layer.ts";
 import type { BundledSkill } from "../skill-library.ts";
 import type { PhoneHold } from "./hold.ts";
 
@@ -13,6 +14,6 @@ export function endHoldUnlessOn(hold: Pick<PhoneHold, "release">, saved: { featu
 
 /** Every turn the engine can mount it, whatever its words: they pick only the skill's instructions. */
 export function usbPhoneOffered(instance: { adapter: { capabilities: { phoneMcp?: boolean } } }, skills: readonly BundledSkill[]): boolean {
-  return instance.adapter.capabilities.phoneMcp === true &&
+  return !lazurioWithoutPhone() && instance.adapter.capabilities.phoneMcp === true &&
     skills.some(({ manifest }) => manifest.defaultEnabled && manifest.requiredCapabilities.includes("phoneMcp"));
 }

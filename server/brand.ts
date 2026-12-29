@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { DATA_DIR } from "./config.ts";
-import { entitled } from "./enterprise.ts";
+import { entitled } from "./enterprise.ts"; import { lazurioName } from "../shared/lazurio/name.ts";
 
 const HEX_COLOUR = /^#[0-9a-fA-F]{6}$/;
 const MAX_LOGO_CHARS = 300_000;
@@ -40,7 +40,7 @@ export type Brand = z.infer<typeof brandSchema>;
 
 export const DEFAULT_BRAND: Brand = { name: "OpenMausBot" };
 /** The product's name wherever a person reads it. OpenMausBot names only the open-source project and its repository. */
-export const PRODUCT_NAME = "MausBot";
+export const PRODUCT_NAME = lazurioName("MausBot");
 
 export interface BrandStatus {
   brand: Brand;

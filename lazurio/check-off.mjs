@@ -13,10 +13,10 @@ const home = mkdtempSync(join(tmpdir(), "lazurio-bots-check-"));
 const freePort = () => new Promise((resolve) => { const s = createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
 const port = await freePort();
 const env = { PATH: process.env.PATH, HOME: home, TMPDIR: home, OMB_DATA_DIR: join(home, "data"), OMB_PORT: String(port), OMB_WEBHOOK_PORT: String(await freePort()),
-  OMB_BROWSER_CONNECTION: join(home, "browser-connection.json"), FAKE_CLAUDE_DUMP: join(home, "turn.json"), ...(without ? { VITEST: "1" } : {}) };
+  OMB_BROWSER_CONNECTION: join(home, "browser-connection.json"), LAZURIO_HOSTS_LOG: join(home, "hosts.txt"), FAKE_CLAUDE_DUMP: join(home, "turn.json"), ...(without ? { VITEST: "1" } : {}) };
 mkdirSync(env.OMB_DATA_DIR, { recursive: true });
 writeFileSync(join(env.OMB_DATA_DIR, "config.json"), JSON.stringify({ instances: { claude: { driver: "claudeAgent", displayName: "Fake", config: { cli: join(root, "server/testing/fake-claude-cli.ts") } } } }));
-const server = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "server/index.ts"], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
+const server = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "--import", "./lazurio/log-hosts.mjs", "server/index.ts"], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
 let log = ""; server.stdout.on("data", (d) => { log += d; }); server.stderr.on("data", (d) => { log += d; });
 const base = `http://127.0.0.1:${port}`;
 const failures = [];
@@ -70,7 +70,7 @@ try {
     expect(turn.systemPrompt.includes(`agent-browser --cdp 9222 --session bot-${bot.id} `), "a bot is not told about the Environment browser");
     expect(turn.argv.includes("bypassPermissions"), "a bot does not start with full access");
     const servers = Object.keys(turn.mcpConfig?.mcpServers ?? {});
-    expect(!servers.some((name) => /browser|computer|composio|highlevel|email/i.test(name)), `a bot is given the servers ${servers}`);
+    expect(!servers.some((name) => /browser|computer|phone|composio|highlevel|email/i.test(name)), `a bot is given the servers ${servers}`);
     console.log(`a turn: ${turn.systemPrompt.length} characters of instructions, servers ${servers.join(", ")}`);
   }
 
@@ -83,6 +83,13 @@ try {
   await fetch(`${base}/api/config`, { method: "PATCH", body: JSON.stringify({ features: { browser: true } }), headers: { "content-type": "application/json", origin: base } });
   const after = await fetch(`${base}/api/config`).then((r) => r.json());
   expect(after.features?.browser === false, "the built-in browser can be turned on in the settings");
+  // What leaves: two public lists are read, the models and the engines' versions. Nothing else is called.
+  const hosts = existsSync(env.LAZURIO_HOSTS_LOG) ? readFileSync(env.LAZURIO_HOSTS_LOG, "utf8").trim().split("\n") : [];
+  const reader = /\/server\/(?:model-manifest|drivers)\//;
+  const readers = new Set(hosts.filter((line) => reader.test(line)).map((line) => line.split("\t")[0]));
+  // A connection made for a fetch has only Node's own code on its stack: it goes where a known reader asked.
+  for (const line of hosts) expect(line.includes("/server/") ? reader.test(line) : readers.has(line.split("\t")[0]), `the server called ${line.slice(0, 300)}`);
+
   if (without) for (const [route, answer] of Object.entries(answers)) console.log(answer.padEnd(18), route);
 } finally {
   server.kill(); await new Promise((r) => { server.exitCode === null ? server.once("exit", r) : r(); });

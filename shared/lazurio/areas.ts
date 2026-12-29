@@ -69,8 +69,13 @@ export const OFF_AREAS: readonly OffArea[] = [
     id: "outbound",
     why: "What happens in an Environment is never sent to upstream or published on its hosts.",
     tools: ["report_bug", "publish_page", "unpublish_page", "publish_app", "check_app_hosting", "share"],
-    routes: ["/api/published-pages", "/api/published-apps", "/api/bug-reports", "/api/internal/pages", "/api/internal/apps", "/api/internal/devs", "/api/internal/share"],
+    routes: ["/api/published-pages", "/api/published-apps", "/api/bug-reports", "/api/internal/pages", "/api/internal/apps", "/api/internal/devs", "/api/internal/share", "/api/announcements"],
     pages: ["privacy"],
+  },
+  {
+    id: "updates",
+    why: "Lazurio brings a new release of Bots and of the command-line tools, tested. /api/updates/hold stays: it lets a restart wait for work under way.",
+    routes: ["/api/updates/check", "/api/updates/server", "/api/updates/engines", "/api/updates/clis"],
   },
 ];
 
