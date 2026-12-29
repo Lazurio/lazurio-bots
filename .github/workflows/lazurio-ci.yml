@@ -1,0 +1,44 @@
+name: Lazurio CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: lazurio-ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+jobs:
+  lazurio:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: pnpm }
+      - run: git fetch origin upstream:refs/remotes/origin/upstream
+      - run: lazurio/upstream/check-seams.sh "$(git merge-base HEAD origin/upstream)"
+      - run: pnpm install --frozen-lockfile
+      - run: node --experimental-strip-types lazurio/upstream/surface.mjs --check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: node scripts/check-layer-imports.mjs
+      - run: pnpm exec vitest run src/lazurio src/components/settings/lazurio-pages.test.ts
+      - run: node --experimental-strip-types lazurio/check-off.mjs
+      - run: pnpm exec vite build && pnpm build:server
+  upstream-suite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: { shard: [1, 2, 3, 4, 5, 6, 7, 8] }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vitest run --shard=${{ matrix.shard }}/8
