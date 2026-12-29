@@ -1,4 +1,4 @@
-import { HEADLESS_VERBS } from "./headless/args.ts";
+import { HEADLESS_VERBS } from "./headless/args.ts"; import { lazurioUsage } from "./lazurio/cli.ts";
 
 export { HEADLESS_VERBS as HEADLESS_VERB_NAMES };
 
@@ -45,7 +45,7 @@ export const HEADLESS_USAGE = `Drive a running workspace (scripts, CI, other age
 
 /** The usage text, its commands written the way this CLI was started (`npx openmausbot …`). */
 export function usage(prefix = "openmausbot"): string {
-  return USAGE.split("\n").map((line) => line.replace(/^(\s+)openmausbot(?= )/, `$1${prefix}`)).join("\n");
+  return lazurioUsage(USAGE).split("\n").map((line) => line.replace(/^(\s+)openmausbot(?= )/, `$1${prefix}`)).join("\n");
 }
 
 export const USAGE = `openmausbot — your team of AI bots, ready in a few steps

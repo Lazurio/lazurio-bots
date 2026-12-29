@@ -1,4 +1,5 @@
 // ~/.openmausbot/config.json, with env vars overriding its credentials.
+import { lazurioConfig } from "./lazurio/layer.ts";
 import { readFileSync, mkdirSync, existsSync, renameSync } from "node:fs";
 import { dataHome, defaultDataDir } from "./data-dir.ts";
 import { signInFromEnv } from "./sign-in-env.ts";
@@ -706,7 +707,7 @@ export function loadConfig(): AppConfig {
   cfg.imageGen = imageGenWithEnv(cfg.imageGen);
   const signInEnv = signInFromEnv();
   if (signInEnv.admins || signInEnv.members) cfg.signIn = { ...cfg.signIn, ...signInEnv };
-  return cfg;
+  return lazurioConfig(cfg);
 }
 
 /** Memoizes derive(loadConfig()) until config.json's stat changes; a file saved in the last two seconds is re-read every call, since its mtime may not tick. */

@@ -1,4 +1,4 @@
-import { isSettingsPage } from "./settings-pages";
+import { isSettingsPage } from "./settings-pages"; import { hideOffPages } from "../../../shared/lazurio/areas";
 import {
   Archive, ArrowLeftRight, AudioLines, Bot, Building2, Coins, CreditCard, HardDrive, LockKeyhole, Monitor, Network, Palette, Server, ShieldCheck, SlidersHorizontal, Sparkles, ToggleRight, UserRound, Users,
   type LucideIcon,
@@ -72,7 +72,7 @@ const advancedOnly = (when: (ctx: SettingsContext) => boolean) => (ctx: Settings
  * Data and General. */
 export const ADVANCED_PAGES: readonly SettingsPageId[] = ["bots", "desktops", "data", "general"];
 
-export const SETTINGS_PAGES: readonly SettingsPage[] = [
+export const SETTINGS_PAGES: readonly SettingsPage[] = hideOffPages([
   { id: "overview", owner: "place", labelKey: "settings.page.overview", synonyms: ["overview", "place", "status", "version", "domain", "address", "sidebar"], when: () => true },
   { id: "devices", owner: "place", labelKey: "settings.page.devices", icon: Network, when: notClient,
     synonyms: ["devices", "device", "my devices", "all devices", "device map", "map", "computers", "laptops", "servers", "mac mini", "vps", "cloud", "private network", "tailnet", "add a device", "add device",
@@ -118,7 +118,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
     synonyms: ["appearance", "theme", "skin", "looks", "dark mode", "light mode", "font", "chat width", "layout", "threads", "pins"] },
   { id: "privacy", owner: "app", labelKey: "settings.general.privacy", icon: ShieldCheck, when: () => true,
     synonyms: ["privacy", "off the grid", "stealth", "analytics", "usage analytics", "usage data", "telemetry", "tracking", "@devs", "check-in"] },
-];
+]);
 
 export const OWNERS: readonly SettingsOwner[] = ["place", "account", "app"];
 

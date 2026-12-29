@@ -1,4 +1,4 @@
-import { HEADLESS_USAGE } from "../cli-usage.ts";
+import { HEADLESS_USAGE } from "../cli-usage.ts"; import { lazurioUsage } from "../lazurio/cli.ts";
 import { EXIT, HeadlessError, MUTATING_VERBS, parseCommand } from "./args.ts";
 import { inBotShell } from "./bot-shell.ts";
 import { explain, loadMcp, openClient, type ClientDeps, type HeadlessClient } from "./client.ts";
@@ -232,7 +232,7 @@ async function execute(argv: readonly string[], options: HeadlessOptions, io: He
   const parsed = helpFor !== undefined ? { verb: helpFor, flags: { help: true }, positionals: [] } : parseCommand(argv);
   const output = new Output(io, { json: parsed.flags.json === true, quiet: parsed.flags.quiet === true });
   if (parsed.flags.help) {
-    const text = (parsed.verb ? VERB_HELP[parsed.verb] ?? VERB_HELP[parsed.verb.split(" ")[0]!] ?? helpOn(parsed.verb) : undefined) ?? HEADLESS_USAGE;
+    const text = (parsed.verb ? VERB_HELP[parsed.verb] ?? VERB_HELP[parsed.verb.split(" ")[0]!] ?? helpOn(parsed.verb) : undefined) ?? lazurioUsage(HEADLESS_USAGE);
     return { outcome: { result: { help: text }, exitCode: EXIT.done, human: [text], view: helpView(text) }, output };
   }
   if (parsed.verb === "mcp") {
