@@ -281,9 +281,10 @@ export function savedState(entry: KeyEntry, config: ConfigStatus | null | undefi
 
 /** With Azure, a custom endpoint, Fish Audio, Gemini or ElevenLabs chosen, Live calls do not use the OpenAI key the Live calls row points at, so that row is
  * hidden. */
+import { keyOff } from "../../../shared/lazurio/areas";
 export function keyHidden(id: KeyId, config: ConfigStatus | null | undefined): boolean {
   // Its row is in Features → External memory, under the switch that turns it on.
-  if (id === "hindsight") return true;
+  if (id === "hindsight" || keyOff(id)) return true;
   // Pictures use the provider's connection, so a key for pictures alone is not asked for: its row shows only while one is saved.
   if (id === "imageOpenai") return (config?.savedKeys?.openaiImageApiKey?.configured ?? config?.imageGen?.openaiConfigured) !== true;
   if (id === "imageGemini") return (config?.savedKeys?.geminiImageApiKey?.configured ?? config?.imageGen?.geminiConfigured) !== true;

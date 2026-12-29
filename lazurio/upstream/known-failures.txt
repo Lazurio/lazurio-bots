@@ -1,0 +1,2 @@
+# Tests of upstream's that cannot pass here, whatever its release: file, full name of the test (* for all of it), reason; tabs between.
+# A failure belongs here only once it is known to come from what we leave out or add, never because it is in the way.
