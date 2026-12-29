@@ -92,7 +92,7 @@ try {
 
   if (without) for (const [route, answer] of Object.entries(answers)) console.log(answer.padEnd(18), route);
 } finally {
-  server.kill(); await new Promise((r) => { server.exitCode === null ? server.once("exit", r) : r(); });
+  server.kill(); if (server.exitCode === null) await new Promise((r) => server.once("exit", r));
   rmSync(home, { recursive: true, force: true });
 }
 for (const failure of failures) console.error(`NOT OFF  ${failure}`);
