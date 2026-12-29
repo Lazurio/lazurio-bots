@@ -1,6 +1,7 @@
 {
  "tools": [
   "app_settings",
+  "ask_for_computer",
   "assignment_status",
   "attach_file",
   "automation_event",

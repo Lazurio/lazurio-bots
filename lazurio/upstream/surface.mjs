@@ -13,12 +13,13 @@ const sorted = (values) => [...new Set(values)].sort();
 
 const sources = execFileSync("git", ["ls-files", "server/*.ts"], { cwd: root, encoding: "utf8" }).split("\n")
   .filter((path) => path && !/\.test\.ts$|\/testing\/|\/lazurio\//.test(path)).map(read).join("\n");
-const everything = (cloudHome) => new Proxy({ botId: "probe", toolsOff: [], cloudHome }, { get: (target, key) => key in target ? target[key] : key !== "room" });
+// A tool may be offered only in one kind of place, so each kind is asked.
+const everything = ([cloudHome, team, chief]) => new Proxy({ botId: "probe", toolsOff: [], cloudHome, team, chief }, { get: (target, key) => key in target ? target[key] : key !== "room" });
 const { availableTools } = await import(join(root, "server/drivers/agents-catalog.ts"));
 const { HEADLESS_VERBS } = await import(join(root, "server/headless/args.ts"));
 const { OFF_AREAS, routeOff } = await import(join(root, "shared/lazurio/areas.ts"));
 const surface = {
-  tools: sorted([true, false].flatMap((cloudHome) => availableTools(everything(cloudHome)).map((tool) => tool.name))),
+  tools: sorted([0, 1, 2, 3, 4, 5, 6, 7].flatMap((kind) => availableTools(everything([kind & 1, kind & 2, kind & 4].map(Boolean))).map((tool) => tool.name))),
   // Two segments behind /api/internal, one elsewhere: finer than that, an address belongs to a part already known.
   routes: sorted(all(sources, /["'`](\/api\/(?:internal\/)?[a-z0-9][a-z0-9-]*)/g)),
   commands: sorted([...HEADLESS_VERBS, ...all(read("server/cli-usage.ts"), /argv\[0\] === "([a-z-]+)"/g), ...all(/command: ("[^;]+);/.exec(read("server/cli.ts"))[1], /"([a-z-]+)"/g)]),
