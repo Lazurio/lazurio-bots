@@ -33,6 +33,7 @@ function unavailableInventory(fallback: Record<string, ConnectorStatus> = {}): C
   return { services: cachedConnectorStatus ?? readCachedInventory()?.services ?? fallback, authoritative: false };
 }
 
+import { layerOn } from "../../shared/lazurio/areas";
 export function preloadConnectedApps(force = false, background = false): Promise<ConnectorInventory> { // background: src/state/api.ts
   if (!force && cachedConnectorStatus !== null && Date.now() - cachedConnectorStatusAt < CONNECTOR_STATUS_CACHE_MS) {
     return Promise.resolve({
@@ -40,7 +41,7 @@ export function preloadConnectedApps(force = false, background = false): Promise
       authoritative: cachedConnectorStatusAuthoritative,
     });
   }
-  if (connectorStatusRequest) return connectorStatusRequest;
+  if (connectorStatusRequest) return connectorStatusRequest; if (layerOn()) return Promise.resolve(REFUSED_INVENTORY);
   type ConnectedAnswer = { services?: Record<string, ConnectorStatus>; credentialStore?: string; inventoryComplete?: boolean; ownApps?: boolean };
   connectorStatusRequest = asAdmin<ConnectedAnswer | null>("/api/connectors/connected", () => api("/api/connectors/connected", force || background ? { ...(force ? { headers: { "cache-control": "no-cache" } } : {}), ...(background ? { background: true } : {}) } : undefined), null)
     .then((response): ConnectorInventory => {
