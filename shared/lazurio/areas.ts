@@ -96,7 +96,7 @@ export const OFF_AREAS: readonly OffArea[] = [
     tools: ["report_bug", "publish_page", "unpublish_page", "publish_app", "check_app_hosting", "share"],
     routes: api("published-pages", "published-apps", "bug-reports", "internal/pages", "internal/apps", "internal/devs", "internal/share", "announcements"),
     pages: ["privacy"],
-    blocks: ["promotions"],
+    blocks: ["promotions", "published-apps"],
     search: ["promotions"],
   },
   {
