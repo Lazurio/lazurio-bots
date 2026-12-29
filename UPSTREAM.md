@@ -31,6 +31,9 @@ It imports, merges, builds and checks, and stops at the first thing that needs a
   to `shared/lazurio/areas.ts`. Then `surface.mjs --write` records the decision.
 - **`off`** names what answers although it should not.
 
+`announcements/thread-rows.json` on upstream's `main` is its emergency brake for how conversations are stored. We do not follow
+it on our own: when it names a version we run, the next takeover or a fix of ours answers it.
+
 Then open a pull request. Upstream's own suite runs there. Checks and the review are never skipped to save time.
 
 The time of every step is in `lazurio/upstream/takeovers/<tag>.tsv`.
@@ -40,5 +43,6 @@ The time of every step is in `lazurio/upstream/takeovers/<tag>.tsv`.
 | Release | Upstream commit | Upstream tree | Imported tree |
 | --- | --- | --- | --- |
 | v0.1.225 | `4b25f5d8e75c286ad26fe2f82a00dc2bf3f90918` | `b16b5238ca183c103c0fdcae2bddd156fb1b2988` | `7b328bb1634d5709e143705e8dac33393bd0719b` |
+| v0.1.226 | `90645468b4f7fb8d8de7063c627cb24a3ad85e4d` | `6acd778f2eeb98a9725460fe3bcbacc0d529645d` | `8c2605437b8ca1e28f29d5bbfffd692476782c1a` |
 
 Anyone can repeat an import with `lazurio/upstream/import.sh <tag>` in an empty clone and compare the tree.

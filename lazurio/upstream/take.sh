@@ -25,7 +25,7 @@ if ! git merge-base --is-ancestor "$(git log -1 --format=%H --grep="^Upstream-Ta
 fi
 
 pn() { npx --yes "$(sed -n 's/.*"packageManager": "\(pnpm@[0-9.]*\).*/\1/p' package.json)" "$@"; }
-step install pn install --frozen-lockfile --prefer-offline
+step install env CI=true npx --yes "$(sed -n 's/.*"packageManager": "\(pnpm@[0-9.]*\).*/\1/p' package.json)" install --frozen-lockfile --prefer-offline
 step seams lazurio/upstream/check-seams.sh upstream
 failed=0; pids=()
 together() { step "$@" & pids+=($!); }

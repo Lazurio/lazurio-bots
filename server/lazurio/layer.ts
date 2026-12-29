@@ -4,6 +4,10 @@ import type { ManagedPolicy } from "../managed-policy.ts";
 import { PASS, type RouteHandler } from "../routes/pass.ts";
 import { layerOn, OFF_TOOLS, routeOff } from "../../shared/lazurio/areas.ts";
 
+// Upstream reads switches and announcements from its repository and applies them to running servers, how conversations are
+// stored among them. What runs here changes only with a release we took. Its own variable turns the reading off.
+if (layerOn()) process.env.OMB_DISABLE_ANNOUNCEMENTS ??= "1";
+
 /** Upstream's policy for a managed installation, held from the start: no computers or apps of its own. */
 export function lazurioPolicy(): ManagedPolicy | null {
   if (!layerOn()) return null;

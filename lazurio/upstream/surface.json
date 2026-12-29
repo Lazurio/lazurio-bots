@@ -24,6 +24,7 @@
   "generate_image",
   "generate_speech",
   "generate_video",
+  "handoff",
   "hindsight_recall",
   "hindsight_reflect",
   "hindsight_retain",
@@ -178,6 +179,7 @@
   "/api/internal/engine-limits",
   "/api/internal/fill-login",
   "/api/internal/folders",
+  "/api/internal/handoffs",
   "/api/internal/helpers",
   "/api/internal/hindsight",
   "/api/internal/home-widgets",
@@ -427,6 +429,7 @@
   "mcpGate",
   "mcpRemote",
   "mcpStart",
+  "nameLookup",
   "phone",
   "piMcpExtension",
   "vpsContainerMcp"
