@@ -95,7 +95,7 @@ async function tab() {
 }
 
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { browser.kill(); server.kill(); rmSync(home, { recursive: true, force: true }); process.exit(130); });
-const dead = new Map(), seen = new Set(), met = [], missed = [];
+const dead = new Map(), seen = new Set(), met = [], missed = []; let alone = [];
 try {
   await until("the server", () => fetch(`${base}/api/health`).then((r) => r.ok)); await until("the browser", () => fetch(`http://127.0.0.1:${debug}/json/version`).then((r) => r.ok));
   const send = (path, body) => fetch(base + path, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json", origin: base } }).then((r) => r.json());
@@ -111,7 +111,9 @@ try {
   // What the page asks by itself, with nobody clicking, is not the doing of a control.
   // Settings ask about updates and the team map about desktops as they open; what would show the answer is hidden.
   const byItself = new Set(["/api/updates/check", "/api/team-computers"]);
-  const watcher = await tab(); await watcher.open([]); await wait(8_000); for (const path of await watcher.run("window.__asked") ?? []) byItself.add(path);
+  const watcher = await tab(); await watcher.open([]); await wait(8_000); alone = [...new Set((await watcher.run("window.__asked") ?? []).filter(routeOff))];
+  // Only what it repeats on a timer is skipped later. What it asked once while opening still counts against the control that asks it again.
+  await watcher.run("void (window.__asked.length = 0)"); await wait(20_000); for (const path of await watcher.run("window.__asked") ?? []) byItself.add(path);
   const worker = async () => {
     const page = await tab();
     for (;;) {
@@ -149,5 +151,6 @@ const words = JSON.parse(readFileSync(join(root, "src/locales/en.json"), "utf8")
 const unseen = ["sidebar.menu.settings", "settings.group.ai", "settings.page.features", "settings.page.importExport", "settings.section.people", "settings.section.appearance", "sidebar.nav.automations"]
   .map((key) => words[key]).filter((word) => !met.some((path) => path.endsWith(word)));
 if (unseen.length) console.error(`NOT REACHED  ${unseen.join(", ")}`);
+console.log(`asked by the page as it opens; what shows the answer must be hidden: ${alone.sort().join(" ") || "nothing"}`);
 console.log(`${met.length} controls tried, ${missed.length} gone before that, ${dead.size} lead to what is off`);
 process.exit(dead.size || unseen.length ? 1 : 0);
