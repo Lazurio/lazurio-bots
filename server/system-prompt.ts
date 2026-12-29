@@ -8,7 +8,7 @@ import { loginLabel, type LoginPlace } from "../shared/logins.ts";
 import { vaultNameKey } from "../shared/vault.ts";
 import { isConversational, type ReplyStyle } from "../shared/reply-style.ts";
 import { replyHabitsPrompt } from "./reply-habits.ts";
-import { EMAIL_SLUG } from "../shared/email.ts";
+import { EMAIL_SLUG } from "../shared/email.ts"; import { lazurioPrompt } from "./lazurio/prompt.ts";
 
 export type PromptPart = { id: string; label: string; text: string };
 export type PromptSection = PromptPart & { bytes: number };
@@ -119,7 +119,7 @@ export function buildSystemPrompt(
     // Only a turn with the agents tools, Pages and apps on, has publish_page.
     { id: "reply-habits", label: "How to reply", text: replyHabitsPrompt(Boolean(agents) && opts?.pagesOff !== true) },
   ];
-  const sections = ordered
+  const sections = lazurioPrompt(ordered, agents?.env?.OMB_BOT_ID)
     .filter((part) => part.text.length > 0)
     .map((part) => ({ ...part, bytes: Buffer.byteLength(part.text, "utf8") }));
   const halves = (volatile: boolean) =>

@@ -1,7 +1,7 @@
 // Boots this checkout's server on data of its own and proves on the running program that what is switched off stays off.
 // Usage: node lazurio/check-off.mjs            (add --without-layer to see what upstream answers by itself)
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,7 +13,9 @@ const home = mkdtempSync(join(tmpdir(), "lazurio-bots-check-"));
 const freePort = () => new Promise((resolve) => { const s = createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
 const port = await freePort();
 const env = { PATH: process.env.PATH, HOME: home, TMPDIR: home, OMB_DATA_DIR: join(home, "data"), OMB_PORT: String(port), OMB_WEBHOOK_PORT: String(await freePort()),
-  OMB_BROWSER_CONNECTION: join(home, "browser-connection.json"), ...(without ? { VITEST: "1" } : {}) };
+  OMB_BROWSER_CONNECTION: join(home, "browser-connection.json"), FAKE_CLAUDE_DUMP: join(home, "turn.json"), ...(without ? { VITEST: "1" } : {}) };
+mkdirSync(env.OMB_DATA_DIR, { recursive: true });
+writeFileSync(join(env.OMB_DATA_DIR, "config.json"), JSON.stringify({ instances: { claude: { driver: "claudeAgent", displayName: "Fake", config: { cli: join(root, "server/testing/fake-claude-cli.ts") } } } }));
 const server = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "server/index.ts"], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
 let log = ""; server.stdout.on("data", (d) => { log += d; }); server.stderr.on("data", (d) => { log += d; });
 const base = `http://127.0.0.1:${port}`;
@@ -51,6 +53,26 @@ try {
   for (const word of [...[...OFF_COMMANDS].map((name) => `openmausbot ${name}`), ...OFF_OPTIONS]) expect(!new RegExp(`${word}(?![a-z-])`).test(help), `the help names ${word}`);
   const { bots } = await fetch(`${base}/api/bots`).then((r) => r.json());
   expect(Array.isArray(bots) && bots.every((bot) => !bot.defaultBot), "upstream's helper was made");
+
+  // One turn of a real bot on upstream's fake engine, which writes down what it was given.
+  const send = (path, body) => fetch(base + path, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json", origin: base } }).then((r) => r.json());
+  const made = await send("/api/bots", { name: "Probe" });
+  const bot = made.bot ?? made;
+  await send(`/api/bots/${bot.id}/messages`, { text: "Hello" });
+  for (let i = 0; i < 80 && !existsSync(env.FAKE_CLAUDE_DUMP); i++) await new Promise((r) => setTimeout(r, 250));
+  const turn = existsSync(env.FAKE_CLAUDE_DUMP) ? JSON.parse(readFileSync(env.FAKE_CLAUDE_DUMP, "utf8")) : undefined;
+  expect(turn, "the bot's turn never reached its engine");
+  if (turn) {
+    const { OFF_WORDS } = await import("../server/lazurio/prompt.ts");
+    const named = turn.systemPrompt.match(new RegExp(OFF_WORDS, "g")) ?? [];
+    expect(!named.length, `a bot is told about ${[...new Set(named)].join(", ")}`);
+    expect(!/MausBot/.test(turn.systemPrompt), "a bot is told it works in MausBot");
+    expect(turn.systemPrompt.includes(`agent-browser --cdp 9222 --session bot-${bot.id} `), "a bot is not told about the Environment browser");
+    expect(turn.argv.includes("bypassPermissions"), "a bot does not start with full access");
+    const servers = Object.keys(turn.mcpConfig?.mcpServers ?? {});
+    expect(!servers.some((name) => /browser|computer|composio|highlevel|email/i.test(name)), `a bot is given the servers ${servers}`);
+    console.log(`a turn: ${turn.systemPrompt.length} characters of instructions, servers ${servers.join(", ")}`);
+  }
 
   const config = await fetch(`${base}/api/config`).then((r) => r.json());
   expect(config.features?.browser === false, "the built-in browser is on");
