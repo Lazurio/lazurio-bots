@@ -26,7 +26,7 @@ it("hides a label that carries a name", () => {
 it("knows every part and every search entry it hides", () => {
   const text = Object.values(sources).join("\n");
   // The account's group and the features' switches are written with a variable; the types and texts beside them name the word.
-  for (const id of OFF_BLOCKS) expect(new RegExp(`(?:block=|data-settings-block=|data-import-section=|"data-glance": |owner === |FeatureRow name=)"${id}"`).test(text), id).toBe(true);
+  for (const id of OFF_BLOCKS) expect(new RegExp(`(?:\\bid=|block=|data-settings-block=|data-import-section=|"data-glance": |owner === |FeatureRow name=)"${id}"`).test(text), id).toBe(true);
   for (const id of OFF_AREAS.flatMap((area) => area.search ?? [])) expect(Object.values(index).join(""), id).toContain(`{ id: "${id}", page:`);
 });
 

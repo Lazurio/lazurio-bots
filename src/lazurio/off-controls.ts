@@ -12,6 +12,7 @@ export const OFF_CONTROLS: ReadonlyArray<readonly [LocaleKey, "button" | "[role=
   ["botPanel.apps.connect", "button"],
   ["botPanel.apps.connectAnother", "button"],
   ["sidebar.nav.connectedApps", "[role=menuitem]"],
+  ["sidebar.nav.apps", "[role=menuitem]"],
   ["result.phone", "[role=menuitem]"],
   ["sidebar.menu.connectPhone", "[role=menuitem]"],
   ["sidebar.nav.publishedApps", "[role=menuitem]"],

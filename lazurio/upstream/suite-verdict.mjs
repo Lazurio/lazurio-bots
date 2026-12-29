@@ -1,11 +1,11 @@
-// Reads vitest's JSON report and tells the failures nobody has explained from the ones in known-failures.txt.
+// Reads vitest's JSON reports and tells the failures nobody has explained from the ones in known-failures.txt.
 import { readFileSync } from "node:fs";
 import { relative } from "node:path";
 
 const known = new Map(readFileSync(new URL("known-failures.txt", import.meta.url), "utf8").split("\n").filter((line) => line && !line.startsWith("#"))
   .map((line) => { const [file, test, why] = line.split("\t"); if (!why) throw new Error(`no reason given: ${line}`); return [`${file}\t${test}`, why]; }));
-const { testResults } = JSON.parse(readFileSync(process.argv[2], "utf8"));
-if (!testResults?.length) { console.error("suite: no test ran"); process.exit(1); }
+const testResults = process.argv.slice(2).flatMap((report) => JSON.parse(readFileSync(report, "utf8")).testResults ?? []);
+if (!testResults.length) { console.error("suite: no test ran"); process.exit(1); }
 let passed = 0; const unexplained = [], back = [];
 for (const file of testResults) {
   const name = relative(process.cwd(), file.name);

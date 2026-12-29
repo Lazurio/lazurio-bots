@@ -1,15 +1,22 @@
 #!/usr/bin/env bash
 # Upstream's own suite with Lazurio's layer off: does upstream's code still work with our seams in it?
-# Usage: lazurio/upstream/suite.sh <shard>/<shards> | <test files…>
+# Usage: lazurio/upstream/suite.sh <shard>/<shards> | all/<shards> | <test files…>
+# all/<shards> runs every shard at once on this machine: upstream runs its files one after another, which takes hours.
 # Switches shared/lazurio/on.ts off for the run and back on after it, so run it in a checkout nobody works in.
 # Passes when nothing fails that known-failures.txt does not explain; a test in that list that passes again is reported too.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
-switch=shared/lazurio/on.ts report=$(mktemp)
+switch=shared/lazurio/on.ts reports=$(mktemp -d)
 git diff --quiet -- "$switch" || { echo "suite: $switch is changed already" >&2; exit 2; }
-trap 'git checkout -q -- "$switch"; rm -f "$report"' EXIT
+trap 'git checkout -q -- "$switch"; rm -rf "$reports"' EXIT
 sed -i 's/^export const LAYER = true;$/export const LAYER = false;/' "$switch"
 grep -q "LAYER = false" "$switch" || { echo "suite: the switch in $switch was not found" >&2; exit 2; }
-case ${1:?a shard such as 1/8, or test files} in [0-9]*/[0-9]*) set -- --shard="$1" ;; esac
-npx vitest run "$@" --reporter=default --reporter=json --outputFile.json="$report" || true
-node lazurio/upstream/suite-verdict.mjs "$report"
+run() { npx vitest run "${@:2}" --reporter=default --reporter=json --outputFile.json="$reports/$1.json" || true; }
+case ${1:?a shard such as 1/8, all/8, or test files} in
+  all/[0-9]*) shards=${1#all/}; for n in $(seq "$shards"); do run "$n" --shard="$n/$shards" & done; wait ;;
+  [0-9]*/[0-9]*) shards=1; run 1 --shard="$1" ;;
+  *) shards=1; run 1 "$@" ;;
+esac
+# A shard that died left no report, and a missing part must not read as a pass.
+[ "$(find "$reports" -name '*.json' | wc -l)" = "$shards" ] || { echo "suite: a shard left no report" >&2; exit 1; }
+node lazurio/upstream/suite-verdict.mjs "$reports"/*.json
