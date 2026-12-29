@@ -1,5 +1,6 @@
 # Every file of upstream that Lazurio changes, and why. lazurio/upstream/check-seams.sh fails on any other change.
 # At most this many changed lines each: a seam calls Lazurio's own code, it does not hold any.
+# A seam stands away from lists that upstream keeps changing, its import too: between other imports it would conflict.
 server/brand.ts	2	our name instead of a trademark (shared/lazurio/name.ts)
 server/cli-usage.ts	2	the help leaves out what is off (server/lazurio/cli.ts)
 server/config.ts	2	settings that may not be turned on here (server/lazurio/layer.ts)

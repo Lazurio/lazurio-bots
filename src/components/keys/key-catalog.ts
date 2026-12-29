@@ -8,7 +8,6 @@ import type { LocaleKey } from "@/locales";
 import { reportModelgoOffer } from "@/lib/modelgo-offer";
 import type { ProviderIconPreset } from "../../../shared/provider-icon";
 import { MODELGO_URL } from "../../../shared/modelgo";
-import { keyOff } from "../../../shared/lazurio/areas";
 
 export type KeySectionId = "ai" | "servers" | "voice" | "computers" | "apps" | "helpers";
 
@@ -282,6 +281,7 @@ export function savedState(entry: KeyEntry, config: ConfigStatus | null | undefi
 
 /** With Azure, a custom endpoint, Fish Audio, Gemini or ElevenLabs chosen, Live calls do not use the OpenAI key the Live calls row points at, so that row is
  * hidden. */
+import { keyOff } from "../../../shared/lazurio/areas";
 export function keyHidden(id: KeyId, config: ConfigStatus | null | undefined): boolean {
   // Its row is in Features → External memory, under the switch that turns it on.
   if (id === "hindsight" || keyOff(id)) return true;
