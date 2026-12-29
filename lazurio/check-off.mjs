@@ -1,19 +1,20 @@
 // Boots this checkout's server on data of its own and proves on the running program that what is switched off stays off.
-// Usage: node lazurio/check-off.mjs            (add --without-layer to see what upstream answers by itself)
+// Usage: node lazurio/check-off.mjs   (with shared/lazurio/on.ts off it fails and lists what upstream answers by itself)
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { OFF_AREAS, OFF_COMMANDS, OFF_OPTIONS } from "../shared/lazurio/areas.ts";
+import { LAYER } from "../shared/lazurio/on.ts";
 
-const without = process.argv.includes("--without-layer");
+const without = !LAYER;
 const root = new URL("..", import.meta.url).pathname;
 const home = mkdtempSync(join(tmpdir(), "lazurio-bots-check-"));
 const freePort = () => new Promise((resolve) => { const s = createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
 const port = await freePort();
 const env = { PATH: process.env.PATH, HOME: home, TMPDIR: home, OMB_DATA_DIR: join(home, "data"), OMB_PORT: String(port), OMB_WEBHOOK_PORT: String(await freePort()),
-  OMB_BROWSER_CONNECTION: join(home, "browser-connection.json"), LAZURIO_HOSTS_LOG: join(home, "hosts.txt"), FAKE_CLAUDE_DUMP: join(home, "turn.json"), ...(without ? { VITEST: "1" } : {}) };
+  OMB_BROWSER_CONNECTION: join(home, "browser-connection.json"), LAZURIO_HOSTS_LOG: join(home, "hosts.txt"), FAKE_CLAUDE_DUMP: join(home, "turn.json") };
 mkdirSync(env.OMB_DATA_DIR, { recursive: true });
 writeFileSync(join(env.OMB_DATA_DIR, "config.json"), JSON.stringify({ instances: { claude: { driver: "claudeAgent", displayName: "Fake", config: { cli: join(root, "server/testing/fake-claude-cli.ts") } } } }));
 const server = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "--import", "./lazurio/log-hosts.mjs", "server/index.ts"], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });

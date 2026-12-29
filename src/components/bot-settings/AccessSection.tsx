@@ -651,6 +651,7 @@ function DraftWorksOn({ bot, patch, seat }: { bot: Bot; patch: ReturnType<typeof
   </>;
 }
 
+import { accessPartOff } from "../../../shared/lazurio/areas";
 export type AccessPart = "worksOn" | "folder" | "apps" | "phone" | "xResearch" | "teamFiles" | "mcp" | "tools" | "browser" | "webhooks" | "always";
 
 export function AccessSection({
@@ -694,7 +695,7 @@ export function AccessSection({
   const webhooks = state.webhooks.filter((webhook) => webhook.botId === bot.id);
   const alwaysAllow = bot.alwaysAllow ?? [];
   const aiName = (id: string) => state.instances.find((instance) => instance.instanceId === id)?.displayName;
-  const shows = (part: AccessPart) => !parts || parts.includes(part);
+  const shows = (part: AccessPart) => !accessPartOff(part) && (!parts || parts.includes(part));
 
   return (
     <div className="flex flex-col gap-4">

@@ -10,6 +10,7 @@ import type { ConnectorAccount } from "@/lib/connector-status";
 import type { ToolkitCard } from "../ServiceIcon";
 import { cardsBySlug, loadAppCards, onAppCatalog } from "@/lib/app-catalog-cache";
 import { placeKeyOf, type PlaceKey } from "../../../shared/place-ids";
+import { layerOn } from "../../../shared/lazurio/areas";
 
 export { loadAppCards };
 
@@ -95,7 +96,7 @@ async function placeConnectedApps(place: PlaceKey): Promise<ConnectorInventory> 
 }
 
 export function useBotApps(bot: AppAccess, load = true): BotAppsState {
-  const place = bot.id ? placeKeyOf(bot.id) : null;
+  const place = bot.id ? placeKeyOf(bot.id) : null; load = load && !layerOn();
   const [inventory, setInventory] = useState<ConnectorInventory | null>(null);
   const [cards, setCards] = useState<ReadonlyMap<string, ToolkitCard>>(() => new Map());
   const [email, setEmail] = useState<EmailStatus | null>(null);
