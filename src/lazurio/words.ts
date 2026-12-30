@@ -2,7 +2,7 @@ import { layerOn } from "../../shared/lazurio/areas";
 import { LAZURIO_BOTS } from "../../shared/lazurio/name";
 
 /** Where the Environment keeps its sign-ins; upstream sends people to forms that are not here. */
-const SIGN_INS = "Lazurio, Settings → Tools";
+const SIGN_INS = "Lazurio's Settings (Tools)";
 const SIGN_IN_PLACE = /(?<=\bsign in\b[^.]*)Settings → AI(?: → Providers)?/gi;
 /** What upstream says about an engine an organization manages, said about the Environment. */
 export const OWN_WORDS: Readonly<Record<string, string>> = {
