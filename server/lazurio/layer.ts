@@ -41,6 +41,16 @@ export function lazurioConfig(config: AppConfig): AppConfig {
   };
 }
 
+/** Engines run on the Environment's sign-ins. Upstream shows an engine somebody else manages without its sign-in, key, program
+ * and address, and refuses to change it. */
+export const lazurioOwnsEngines = (): boolean => layerOn();
+type Engine = { instanceId: string; snapshot: { state: string; authenticated?: boolean; unverified?: boolean } };
+/** What is not ready cannot be set up here, so it is not listed; the two everyone knows stay, to say that they are signed out. */
+export function lazurioEngines<T extends Engine>(engines: T[]): T[] {
+  const ready = ({ snapshot }: T) => snapshot.unverified === true || (snapshot.state === "available" && snapshot.authenticated !== false);
+  return layerOn() ? engines.filter((engine) => ready(engine) || engine.instanceId === "claude" || engine.instanceId === "codex") : engines;
+}
+
 export const lazurioRoutes: RouteHandler = async ({ path, res, json }) => {
   if (!layerOn() || !routeOff(path)) return PASS;
   json(res, 404, { error: "This is not part of Lazurio Bots. Use the Environment's own tools.", code: "lazurio_off" });

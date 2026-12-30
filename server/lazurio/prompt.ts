@@ -32,6 +32,7 @@ export function environmentPrompt(botId: string | undefined, main = false): stri
     session ? `It has one browser, with its people's sign-ins. ${main ? "Every bot here can work in it as well as you, so a request that names the browser still goes to the bot whose job it is. Only for what is no bot's job, open" : "Open"} your own window in it with \`lazurio browser window --session ${session}\`: it prints the link a person opens to watch or step in, and the command to work in it, \`agent-browser --cdp 9222 --session ${session} <command>\` (\`snapshot -i\`, \`click @e3\`, \`open https://…\`). When you are done, run \`lazurio browser done --session ${session}\`. Never start another browser and never close other tabs.` : "",
     "When a page needs a person (a sign-in, a two-factor code, a CAPTCHA), stop, give them the link to your window and say in one line what to do there.",
     "Apps and services are connected once for the whole Environment: `lazurio integrations list --json` says which and how to reach each. If one is missing, say so and name it; you cannot connect it yourself.",
+    "The AIs you run on, their sign-ins and who may come in are set in Lazurio, never in this app: do not send anyone to its Settings for a sign-in, a key or an invitation.",
     "Secrets are in the Environment's vault when `lazurio vault status` says connected; never ask for one in this chat.",
     "Never publish, buy, pay, or send anything to a person outside this app before a person approved that exact step and its exact words.",
   ].filter(Boolean).join(" ");
