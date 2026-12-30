@@ -179,6 +179,7 @@ interface Job {
 
 export class PageCheckBusy extends Error {}
 
+import { lazurioPageCheckOff } from "./lazurio/page-check.ts";
 export function createPageChrome(options: PageChromeOptions): PageChrome {
   const env = options.env ?? process.env;
   const now = options.now ?? (() => Date.now());
@@ -209,7 +210,7 @@ export function createPageChrome(options: PageChromeOptions): PageChrome {
 
   const find = (): Promise<string | null> => {
     if (executable && now() < executable.until) return executable.path;
-    const path = (options.resolve ? options.resolve() : resolveCheckChrome(options.dataDir, env)).catch(() => null);
+    const path = (lazurioPageCheckOff() ? Promise.resolve(null) : options.resolve ? options.resolve() : resolveCheckChrome(options.dataDir, env)).catch(() => null);
     const entry = { until: Infinity, path };
     executable = entry;
     void path.then((found) => { if (!found) entry.until = now() + NOT_FOUND_TTL_MS; });
