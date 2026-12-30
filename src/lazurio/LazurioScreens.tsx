@@ -1,4 +1,4 @@
-import { createElement, useEffect, useRef, useState, type ReactNode } from "react";
+import { createElement, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AppWindow, FolderOpen, Plug, Settings } from "lucide-react";
 
 import { layerOn } from "../../shared/lazurio/areas";
@@ -13,6 +13,18 @@ const NAMES: Record<"cs" | "en", Record<Screen | "group" | "silent" | "retry", s
   en: { group: "Environment", apps: "Apps", files: "Files", connections: "Integrations", settings: "Environment settings",
     silent: "Lazurio did not offer this part. Your access may have changed, or Lazurio is not responding.", retry: "Try again" },
 };
+/** The shell's elements take these colours of the app around them, so they follow every theme of Bots. */
+const SHELL_LOOK = {
+  "--lazurio-surface": "transparent", "--lazurio-ink": "var(--color-ink)", "--lazurio-ink-muted": "var(--color-ink-secondary)", "--lazurio-line": "var(--color-edge)",
+  "--lazurio-hover": "var(--color-raised-hover)", "--lazurio-selected": "var(--color-raised)", "--lazurio-raised": "var(--color-card)", "--lazurio-focus": "var(--color-focus)",
+} as CSSProperties;
+/** And a screen these, by the names it shares with Chat (`screenThemeRoles` of the Platform). */
+const SCREEN_LOOK = {
+  ...SHELL_LOOK, outline: "none", colorScheme: "var(--code-color-scheme)", "--lazurio-surface": "var(--color-app)",
+  "--background": "var(--color-app)", "--foreground": "var(--color-ink)", "--card": "var(--color-card)", "--card-foreground": "var(--color-ink)", "--popover": "var(--color-card)", "--popover-foreground": "var(--color-ink)",
+  "--muted": "var(--color-inset)", "--muted-foreground": "var(--color-ink-secondary)", "--accent": "var(--color-raised-hover)", "--accent-foreground": "var(--color-ink)", "--secondary": "var(--color-raised)", "--secondary-foreground": "var(--color-ink)",
+  "--border": "var(--color-hairline)", "--input": "var(--color-hairline)", "--ring": "var(--color-focus)", "--primary": "var(--color-accent)", "--primary-foreground": "var(--color-accent-ink)", "--destructive": "var(--color-danger)", "--destructive-foreground": "var(--color-danger-ink)",
+} as CSSProperties;
 /** As Chat calls them. */
 const PARTS: Record<"cs" | "en", Record<Section, string>> = {
   cs: { start: "Začínáme", environment: "Prostředí", agents: "Komunikace agentů", skills: "Skilly", devices: "Telefon a počítač", vault: "Trezor", account: "Účet", theme: "Vzhled Prostředí" },
@@ -66,7 +78,7 @@ export function LazurioScreen({ place }: { place: Place }) {
       <div className="hidden h-16 shrink-0 items-center justify-center px-14 max-md:flex"><h1 className="truncate text-[15px] font-medium text-ink">{name}</h1></div>
       {shell === "ready" && place.screen === "settings" && <SettingsParts at={place.at} />}
       {shell === "ready" ? createElement("lazurio-screen", { ref: element, tabIndex: -1, screen: place.screen, at: place.at, lang: spoken(),
-        ...(phone ? { phone: "" } : {}), class: "block min-h-0 flex-1", style: { outline: "none" } })
+        ...(phone ? { phone: "" } : {}), class: "block min-h-0 flex-1", style: SCREEN_LOOK })
         : <div role={shell === "silent" ? "alert" : "status"} className="m-auto flex max-w-[44ch] flex-col items-center gap-3 p-6 text-center text-[14px] text-ink-secondary">
           {shell === "silent" ? <><p>{words().silent}</p><button type="button" className="ui-button" onClick={() => location.reload()}>{words().retry}</button></> : name}
         </div>}
@@ -96,6 +108,13 @@ export function useLazurioTools(): { key: string; label: string; icon: ReactNode
   const place = usePlace(), names = words();
   if (!layerOn()) return [];
   return SCREENS.map((screen) => { const Icon = ICONS[screen]; return { key: `lazurio-${screen}`, label: names[screen], icon: <Icon size={18} />, active: place?.screen === screen, onSelect: () => openPlace({ screen, at: "" }) }; });
+}
+
+/** The product's name at the top of the sidebar, which leads to Lazurio Chat. The shell draws it and knows whether there is a Chat. */
+export function LazurioHead({ iconsOnly }: { iconsOnly: boolean }) {
+  useEffect(() => { if (layerOn()) loadShell().catch(() => undefined); }, []);
+  if (!layerOn() || iconsOnly) return null;
+  return <div data-lazurio-head="" className="relative z-30 shrink-0 px-3 pt-2 empty:hidden">{createElement("lazurio-product", { active: "automate", lang: spoken(), class: "block", style: SHELL_LOOK })}</div>;
 }
 
 /** The Environment's screens in the sidebar, in Simple and in Advanced mode alike. */

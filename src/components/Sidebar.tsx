@@ -69,7 +69,7 @@ import { useSidebarSections } from "./SidebarSections";
 import { departmentNames, moveBotsToSection, useDepartmentOrder } from "./bot-sections";
 import { sidebarSectionAttention } from "@/lib/sidebar-attention";
 import { botListItemPointerIntent } from "@/lib/sidebar-selection";
-import { SidebarFooter } from "./SidebarFooter";
+import { SidebarFooter } from "./SidebarFooter"; import { LazurioHead } from "@/lazurio/LazurioScreens";
 import { SidebarPhoneBar } from "./SidebarPhoneBar";
 import { PhoneHero } from "./SidebarPhoneHero"; import { SidebarChiefTopics } from "./SidebarChiefTopics";
 import { SidebarProfileMenu } from "./SidebarProfileMenu";
@@ -1209,7 +1209,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
         open ? "max-md:translate-x-0" : "max-md:-translate-x-full", hidden && "md:w-11! md:min-w-11! md:[&>:not([data-sidebar-hidden])]:hidden",
       )}
     >
-      {hidden && <SidebarShowStrip>{liveCall(true)}</SidebarShowStrip>}<GlassScrollFrame className="flex-1" fade><PlaceTint />
+      {hidden && <SidebarShowStrip>{liveCall(true)}</SidebarShowStrip>}<LazurioHead iconsOnly={density === "icons"} /><GlassScrollFrame className="flex-1" fade><PlaceTint />
       <GlassBar edge="top" className="z-20">
       <div
         data-sidebar-top-row={corner ? "corner" : simpleDesk ? "simple" : true}
