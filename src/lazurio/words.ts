@@ -6,6 +6,7 @@ const SIGN_INS = "Lazurio's Settings (Tools)";
 const SIGN_IN_PLACE = /(?<=\bsign in\b[^.]*)Settings → AI(?: → Providers)?/gi;
 /** What upstream says about an engine an organization manages, said about the Environment. */
 export const OWN_WORDS: Readonly<Record<string, string>> = {
+  "chat.computer": "Browser",
   "noEngines.title": "No AI is signed in",
   "organization.managedEngine": `It runs on this Environment's own sign-in. Sign in, switch the account or sign out in ${SIGN_INS}.`,
   "organization.engineUnavailable": "It is not ready now, so bots cannot use it.",

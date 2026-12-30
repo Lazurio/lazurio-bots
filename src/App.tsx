@@ -97,7 +97,7 @@ import { isSettingsPage } from "@/components/settings/settings-pages";
 import { useBotListDrawer, useFocusPastList } from "@/hooks/use-bot-list-drawer";
 import { useSwitchHold } from "@/hooks/use-switch-hold";
 import { usePrefetchedSwitch, useReadAhead } from "@/state/use-thread-prefetch";
-import { PhoneBack } from "@/hooks/use-phone-back"; import { LazurioScreen, useLazurioPlace } from "@/lazurio/LazurioScreens";
+import { PhoneBack } from "@/hooks/use-phone-back"; import { LazurioScreen, useLazurioPlace } from "@/lazurio/LazurioScreens"; import { LazurioBrowser } from "@/lazurio/Browser"; import { layerOn } from "../shared/lazurio/areas";
 import { useRememberedSidePanel } from "@/hooks/use-remembered-side-panel";
 import { closeSidePanels } from "@/lib/page-open";
 import { phoneBackStep, phoneBackSteps } from "@/lib/phone-back";
@@ -610,7 +610,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
           ? <RemoteAgentSettingsPanel bot={bot} overlay={computerOpen && !twoSidePanelsFit} />
           : <BotSettingsDialog key="settings" bot={bot} overlay={((inspectorOpen || computerOpen || (notificationFeed && notificationsOpen)) && !twoSidePanelsFit) || panelFloats} />
       )}
-      {computerOpen && bot && !isPlaceId(bot.id) && (
+      {layerOn() ? <LazurioBrowser bot={bot} botIds={group ? group.memberIds : bot ? [bot.id] : []} open={computerOpen} /> : computerOpen && bot && !isPlaceId(bot.id) && (
         remoteClient ? (
           <RemoteDesktopPanel key={`computer:${bot.id}`} bot={bot} />
         ) : (
