@@ -59,7 +59,7 @@ const inPage = `(() => {
   window.__controls = () => [...(top() ?? document).querySelectorAll("button,[role=menuitem],[role=tab],[role=switch],a[href]")].filter(shown)
     .map((el) => { const card = el.closest("[data-settings-block]"); return { el, key: (card ? card.dataset.settingsBlock + " > " : "") + name(el) }; }).filter((c) => !/^$|> $/.test(c.key));
   window.__spot = (key) => { const c = window.__controls().find((c) => c.key === key); if (!c) return null; if (c.el.tagName === "A") c.el.addEventListener("click", (e) => e.preventDefault(), { once: true });
-    c.el.scrollIntoView({ block: "nearest", inline: "nearest" }); const r = c.el.getBoundingClientRect(); window.__asked.length = 0; window.__earlier = [...window.__ever]; return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
+    c.el.scrollIntoView({ block: "nearest", inline: "nearest" }); const r = c.el.getBoundingClientRect(); window.__asked.length = 0; return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
 })()`;
 
 const connect = async (address) => { const socket = new WebSocket(address); await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail; }); return socket; };
@@ -162,9 +162,10 @@ try {
           await page.settle();
           const leads = async () => [...new Set((await page.run("window.__asked") ?? []).filter((asked) => routeOff(asked) && !byItself.has(asked)))];
           let off = await leads();
-          // What a page asks once by itself can come as late as a click. Then the click is made again on a page that has already asked it.
-          const late = off.filter((asked) => alone.includes(asked)), earlier = late.length ? await page.run("window.__earlier") ?? [] : [];
-          if (late.some((asked) => !earlier.includes(asked))) {
+          // What a page asks by itself can come late, and what is refused is asked again on some later drawing. So the click is made again
+          // on a page that has only just asked it: a control that leads there does it every time.
+          const late = off.filter((asked) => alone.includes(asked));
+          if (late.length) {
             if (!await page.open(path)) { later([key, ...left]); break; }
             await until("the page's own request", async () => { const ever = await page.run("window.__ever") ?? []; return late.every((asked) => ever.includes(asked)); }, 30_000).catch(() => undefined);
             if (!await page.click(key)) { later([key, ...left]); break; }
