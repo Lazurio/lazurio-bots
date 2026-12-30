@@ -5,7 +5,7 @@ import { isatty } from "node:tty";
 import { parseServerInput } from "../../electron/server-address.mjs";
 import { cliCommand } from "../cli-invocation.ts";
 import { EXIT, flag, HeadlessError, usageError } from "./args.ts";
-import { namedServer } from "./client.ts";
+import { namedServer } from "./client.ts"; import { lazurioConnect } from "../lazurio/own-server.ts";
 import type { VerbContext, VerbOutcome } from "./context.ts";
 import { changed, onDay } from "./view.ts";
 
@@ -66,7 +66,7 @@ export async function connectVerb(ctx: VerbContext): Promise<VerbOutcome> {
   const out = flag(ctx.flags, "out")?.trim();
   if (!out) throw usageError("--out FILE is required: where to keep the script key");
   if (ctx.flags.force !== true && lstatSync(out, { throwIfNoEntry: false })) throw usageError(`${out} already exists`, "pass --force to replace it");
-  const { candidates, secret } = target(ctx);
+  const { candidates, secret } = target(ctx.positionals[0]?.trim() || namedServer(ctx.flags, ctx.env) ? ctx : await lazurioConnect(ctx));
   let origin = candidates[0]!;
   let described: { status: number; body: Rec } | null = null;
   for (const candidate of candidates) {
