@@ -11424,7 +11424,7 @@ function persistMcpServers(next: Record<string, unknown>): void {
   persistMcpServerList(cfg, next, saveConfig, (name) => clearMcpBotGrants(name, store.bots, (id, patch) => store.patchBot(id, patch)));
 }
 
-import { lazurioEngines, lazurioOwnsEngines } from "./lazurio/layer.ts"; async function describeInstances() {
+import { lazurioEngines, lazurioOwnsEngines } from "./lazurio/layer.ts"; import { lazurioBrowser } from "./lazurio/browser.ts"; async function describeInstances() {
   const configs = providerConfigs();
   void retryComputerEngineMove();
   const read = testedAi.read(), engines = selectableInstances(await registry.describe({ known: true, reuse: { ms: ENGINE_LIST_REUSE_MS, changed: () => broadcast({ kind: "config", ...configStatus() }) } }));
@@ -12138,7 +12138,7 @@ ROUTES.push(createDataRoutes({
   compileChart, validateVegaLite, renderer: chartRenderer,
   exportRoots: dataExportRoots,
 }));
-ROUTES.push(threadPages.routes);
+ROUTES.push(threadPages.routes); ROUTES.push(lazurioBrowser({ store, broadcast, viewer: viewerFor, visible: visibleTo }));
 ROUTES.push(createLiveRoutes({
   calls: liveCalls, deviceRevoked: (device) => { phonePush.forget(`companion:${device}`); phoneActivity.forget(`companion:${device}`); phones.forgetShared(`companion:${device}`); publishedPages.phoneRemoved(device); },
   resolveTarget: (botId, threadId) => {

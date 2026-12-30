@@ -17,6 +17,9 @@ const port = await freePort();
 const env = { PATH: process.env.PATH, HOME: home, TMPDIR: home, OMB_DATA_DIR: join(home, "data"), OMB_PORT: String(port), OMB_WEBHOOK_PORT: String(await freePort()),
   OMB_BROWSER_CONNECTION: join(home, "browser-connection.json"), LAZURIO_HOSTS_LOG: join(home, "hosts.txt"), FAKE_CLAUDE_DUMP: join(home, "turn.json") };
 mkdirSync(env.OMB_DATA_DIR, { recursive: true });
+// The Platform's command, which says that this Environment has a browser. The server asks nothing else of it here.
+mkdirSync(join(home, ".local/bin"), { recursive: true });
+writeFileSync(join(home, ".local/bin/lazurio"), `#!/bin/sh\necho '{"schema":"lazurio.browser-cli.v1","kind":"browser-link","session":null,"link":"https://browser.vm-01.example.lazurio.io/"}'\n`, { mode: 0o755 });
 writeFileSync(join(env.OMB_DATA_DIR, "config.json"), JSON.stringify({ instances: { claude: { driver: "claudeAgent", displayName: "Fake", config: { cli: join(root, "server/testing/fake-claude-cli.ts") } } } }));
 const server = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "--import", "./lazurio/log-hosts.mjs", "server/index.ts"], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
 let log = ""; server.stdout.on("data", (d) => { log += d; }); server.stderr.on("data", (d) => { log += d; });

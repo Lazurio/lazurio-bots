@@ -1,9 +1,9 @@
 // What a bot is told. Upstream's instructions describe its own computers, apps, cloud and pages; a bot that read them here
 // would reach for tools it does not have. Those parts are left out, single sentences about them too, and one part says how
 // this Environment works instead. What a person, a bot or an outside event wrote is never touched.
-import { createHash } from "node:crypto";
 import type { PromptPart } from "../system-prompt.ts";
 import { layerOn, OFF_TOOLS } from "../../shared/lazurio/areas.ts";
+import { botBrowserSession, environmentBrowser } from "./environment-browser.ts";
 
 /** Parts that are only about what is off. */
 const OFF_PARTS: ReadonlySet<string> = new Set(["computer", "team-computer", "plan", "computer-selection", "cloud-home", "computers-now", "first-hour", "composio", "email", "icloudcalendar", "meetings", "to-connect", "browser"]);
@@ -18,18 +18,12 @@ export const OFF_WORDS = new RegExp(`\\b(?:${[...OFF_TOOLS].filter((name) => nam
 
 const sentences = (text: string): string[] => text.split(/(?<=[.!?:)])(?=\s+(?:[A-Z"-]))/);
 
-/** A bot's session in the Environment browser: the Platform reserves `bot-` for it and allows 64 characters. */
-export function botBrowserSession(botId: string): string {
-  const safe = botId.replace(/[^A-Za-z0-9_-]/g, "-");
-  if (safe === botId && safe.length <= 60) return `bot-${safe}`;
-  return `bot-${safe.slice(0, 27)}-${createHash("sha256").update(botId).digest("hex").slice(0, 32)}`;
-}
-
 export function environmentPrompt(botId: string | undefined, main = false): string {
   const session = botId ? botBrowserSession(botId) : undefined;
   return [
     " You work in a Lazurio Environment: one computer that every bot and every person's chat here shares. Your shell and files are on it, with full access.",
-    session ? `It has one browser, with its people's sign-ins. ${main ? "Every bot here can work in it as well as you, so a request that names the browser still goes to the bot whose job it is. Only for what is no bot's job, open" : "Open"} your own window in it with \`lazurio browser window --session ${session}\`: it prints the link a person opens to watch or step in, and the command to work in it, \`agent-browser --cdp 9222 --session ${session} <command>\` (\`snapshot -i\`, \`click @e3\`, \`open https://…\`). When you are done, run \`lazurio browser done --session ${session}\`. Never start another browser and never close other tabs.` : "",
+    environmentBrowser.declared === false ? "It has no browser now. When a task needs a web page, say so; never start a browser of your own." : session ? `It has one browser, with its people's sign-ins. ${main ? "Every bot here can work in it as well as you, so a request that names the browser still goes to the bot whose job it is. Only for what is no bot's job, open" : "Open"} your own window in it with \`lazurio browser window --session ${session}\`: it prints the link a person opens to watch or step in, and the command to work in it, \`agent-browser --cdp 9222 --session ${session} <command>\` (\`snapshot -i\`, \`click @e3\`, \`open https://…\`). When you are done, run \`lazurio browser done --session ${session}\`. Never start another browser and never close other tabs.` : "",
+    environmentBrowser.declared === false ? "" : "A page that asks for a person's Lazurio account (anything at lazurio.io that wants a sign-in: the Dashboard, the vault, Apps, Chat) never opens in that browser: give the person the link for their own.",
     "When a page needs a person (a sign-in, a two-factor code, a CAPTCHA), stop, give them the link to your window and say in one line what to do there.",
     "Apps and services are connected once for the whole Environment: `lazurio integrations list --json` says which and how to reach each. If one is missing, say so and name it; you cannot connect it yourself.",
     "The AIs you run on, their sign-ins and who may come in are set in Lazurio, never in this app: do not send anyone to its Settings for a sign-in, a key or an invitation.",
