@@ -38,6 +38,18 @@ export function leaveScreens(): void {
   dispatchEvent(new Event("lazurio-place"));
 }
 
+/** Settings are one screen of several parts, and the app around it lists them; the order is Chat's. */
+export const SECTIONS = ["start", "environment", "agents", "skills", "devices", "vault", "account", "theme"] as const;
+export type Section = (typeof SECTIONS)[number];
+
+/** The parts there are something in, as the shell's element says. An older one says nothing of it. */
+export function sectionsHere(): readonly Section[] {
+  const known = (customElements.get("lazurio-screen") as { settingsSections?: readonly string[] } | undefined)?.settingsSections;
+  return known ? SECTIONS.filter((name) => known.includes(name)) : [];
+}
+
+export const sectionOf = (at: string): Section => SECTIONS.find((name) => name === at.split(/[/?]/)[0]) ?? "start";
+
 /** Served by the Environment on this page's own origin. The browser runs it once, however many ask. */
 const SHELL_SCRIPT = "/.lazurio/shell.js";
 export const loadShell = (): Promise<unknown> => import(/* @vite-ignore */ SHELL_SCRIPT);

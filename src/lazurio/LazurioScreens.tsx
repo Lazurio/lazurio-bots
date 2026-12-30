@@ -4,7 +4,7 @@ import { AppWindow, FolderOpen, Plug, Settings } from "lucide-react";
 import { layerOn } from "../../shared/lazurio/areas";
 import { cn } from "@/lib/cn";
 import { activeLocale } from "@/lib/i18n";
-import { leaveScreens, loadShell, openPlace, SCREENS, usePlace, type Place, type Screen } from "./screens";
+import { leaveScreens, loadShell, openPlace, SCREENS, sectionOf, sectionsHere, usePlace, type Place, type Screen, type Section } from "./screens";
 
 /** The shell's own names, in the two languages it speaks. */
 const NAMES: Record<"cs" | "en", Record<Screen | "group" | "silent" | "retry", string>> = {
@@ -13,7 +13,13 @@ const NAMES: Record<"cs" | "en", Record<Screen | "group" | "silent" | "retry", s
   en: { group: "Environment", apps: "Apps", files: "Files", connections: "Integrations", settings: "Environment settings",
     silent: "Lazurio did not offer this part. Your access may have changed, or Lazurio is not responding.", retry: "Try again" },
 };
-const words = () => NAMES[activeLocale().startsWith("cs") ? "cs" : "en"];
+/** As Chat calls them. */
+const PARTS: Record<"cs" | "en", Record<Section, string>> = {
+  cs: { start: "Začínáme", environment: "Prostředí", agents: "Komunikace agentů", skills: "Skilly", devices: "Telefon a počítač", vault: "Trezor", account: "Účet", theme: "Vzhled Prostředí" },
+  en: { start: "Getting started", environment: "Environment", agents: "Agent communication", skills: "Skills", devices: "Phone and computer", vault: "Vault", account: "Account", theme: "Environment theme" },
+};
+const spoken = () => activeLocale().startsWith("cs") ? "cs" : "en";
+const words = () => NAMES[spoken()];
 const ICONS = { apps: AppWindow, files: FolderOpen, connections: Plug, settings: Settings };
 
 /** The screen the address names, or null while upstream's own page shows. `shown` is what upstream shows: when it changes, a person went back to it. */
@@ -58,12 +64,30 @@ export function LazurioScreen({ place }: { place: Place }) {
     <section data-lazurio-screen={place.screen} aria-label={name} className="flex min-h-0 min-w-0 flex-1 flex-col bg-app">
       {/* On a phone upstream's way back to the list floats in this corner; the screen starts under it. */}
       <div className="hidden h-16 shrink-0 items-center justify-center px-14 max-md:flex"><h1 className="truncate text-[15px] font-medium text-ink">{name}</h1></div>
-      {shell === "ready" ? createElement("lazurio-screen", { ref: element, tabIndex: -1, screen: place.screen, at: place.at, lang: activeLocale().startsWith("cs") ? "cs" : "en",
-        ...(phone ? { phone: "" } : {}), class: "block min-h-0 flex-1 outline-none" })
+      {shell === "ready" && place.screen === "settings" && <SettingsParts at={place.at} />}
+      {shell === "ready" ? createElement("lazurio-screen", { ref: element, tabIndex: -1, screen: place.screen, at: place.at, lang: spoken(),
+        ...(phone ? { phone: "" } : {}), class: "block min-h-0 flex-1", style: { outline: "none" } })
         : <div role={shell === "silent" ? "alert" : "status"} className="m-auto flex max-w-[44ch] flex-col items-center gap-3 p-6 text-center text-[14px] text-ink-secondary">
           {shell === "silent" ? <><p>{words().silent}</p><button type="button" className="ui-button" onClick={() => location.reload()}>{words().retry}</button></> : name}
         </div>}
     </section>
+  );
+}
+
+/** Which part of the Environment's settings shows. On a narrow screen the row scrolls. */
+function SettingsParts({ at }: { at: string }) {
+  const parts = sectionsHere(), shown = sectionOf(at), row = useRef<HTMLElement>(null);
+  useEffect(() => { row.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [shown]);
+  if (parts.length === 0) return null;
+  return (
+    <nav ref={row} aria-label={words().settings} data-lazurio-parts="" className="flex shrink-0 gap-1 overflow-x-auto border-b border-edge px-4 py-2 [scrollbar-width:none]">
+      {parts.map((part) => (
+        <button key={part} type="button" aria-current={part === shown ? "page" : undefined} onClick={() => openPlace({ screen: "settings", at: part === "start" ? "" : part })}
+          className={cn("shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] transition-colors motion-reduce:transition-none touch:min-h-11", part === shown ? "bg-raised font-medium text-ink" : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink")}>
+          {PARTS[spoken()][part]}
+        </button>
+      ))}
+    </nav>
   );
 }
 
