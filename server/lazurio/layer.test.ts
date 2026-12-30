@@ -33,7 +33,7 @@ async function list(from: BotRecord) {
     roomFeedsBot: () => true, from, fromThreadId: "own", ownsThread: () => true, shown: (threadId) => threadId !== "not to be shown", mainThreadTasks: () => [],
     threadBusy: () => false, queuedThreadPosition: () => null, queuedReason: () => "", readBody: async () => ({}),
   });
-  let threads: Array<{ threadId: string; openedBy?: string }> = [];
+  let threads: Array<{ threadId: string; openedAt: number; openedBy?: string }> = [];
   await route({ res: {}, url: new URL("http://x/api/internal/threads"), path: "/api/internal/threads", method: "GET", json: (_res: unknown, _status: number, value: { threads: typeof threads }) => { threads = value.threads; } } as never);
   return threads;
 }
@@ -42,6 +42,8 @@ test("the main bot sees once whatever waits for a person or moved in the last da
   const seen = await list(main), names = seen.map((thread) => thread.threadId);
   expect([...names].sort()).toEqual(["a routine's run", "a routine's run from a bot", "another bot's own", "from a bot", "from a person", "from the main bot", "own", "waits since long ago"]);
   expect(names[0]).toBe("waits since long ago");
+  expect(seen[0]?.openedAt).toBe(old);
+  expect(seen.every((thread) => thread.openedAt <= now)).toBe(true);
   expect(seen.find((thread) => thread.threadId === "from a bot")?.openedBy).toBe("Iva");
   expect(seen.find((thread) => thread.threadId === "from the main bot")).not.toHaveProperty("openedBy");
 });
