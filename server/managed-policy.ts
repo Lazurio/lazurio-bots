@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { lazurioPolicy } from "./lazurio/layer.ts";
 import { serviceSlugFor, serviceSlugForCandidates } from "./connector-verdict.ts";
 import { appLabel } from "./team-connections.ts";
 
@@ -69,7 +70,7 @@ export function computerKindForResource(resource: string): ComputerKind | undefi
 }
 
 export class ManagedDesktopPolicy {
-  private policy: ManagedPolicy | null = null;
+  private policy: ManagedPolicy | null = lazurioPolicy();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private readonly now: () => number;
   private readonly onChange: () => void;

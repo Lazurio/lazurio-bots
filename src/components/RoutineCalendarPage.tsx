@@ -249,6 +249,7 @@ function toContextAttachments(attachments: Attachment[]): Array<RoutineContextAt
   }]);
 }
 
+import { layerOn } from "../../shared/lazurio/areas";
 export function EventEditor({
   seed,
   bots,
@@ -547,7 +548,7 @@ export function EventEditor({
 
   useModalDialog(dialogRef, onClose);
 
-  const kindSwitchControl = canSwitchKind && (
+  const kindSwitchControl = !layerOn() && canSwitchKind && (
             <div className={cn(advanced && "ml-10", "inline-flex rounded-lg bg-inset p-1")}>
               <button type="button" onClick={() => { setKind("routine"); setBotIds((ids) => ids.slice(0, 1)); }} className={cn("rounded-md px-4 py-1.5 text-[13px] font-medium", kind === "routine" ? "bg-raised text-ink shadow" : "text-ink-secondary")}>{t("routines.kind.routine")}</button>
               <button type="button" onClick={() => { setKind("call"); if (recurrence === "interval" || recurrence === "limit_reset" || isCronChoice(recurrence)) setRecurrence("none"); }} className={cn("rounded-md px-4 py-1.5 text-[13px] font-medium", kind === "call" ? "bg-raised text-ink shadow" : "text-ink-secondary")}>{t("routines.kind.call")}</button>
@@ -792,7 +793,7 @@ export function EventEditor({
               );
   const resultsControl = kind === "routine" && routineTarget === "bot" && <div className={cn(advanced && "ml-8")}>
             <ResultsDestination bot={bots.find((bot) => bot.id === botIds[0])} value={resultsThreadId} allowCurrent={Boolean(existingRoutine)} lastReportedThreadId={existingRoutine?.lastReportedThreadId} onChange={setResultsThreadId} />
-          </div>; const pushLineControl = kind === "routine" && !creatingBot && existingRoutine?.deliver !== "brief" && <RoutinePushLineField value={pushLine} onChange={setPushLine} indented={advanced} />;
+          </div>; const pushLineControl = !layerOn() && kind === "routine" && !creatingBot && existingRoutine?.deliver !== "brief" && <RoutinePushLineField value={pushLine} onChange={setPushLine} indented={advanced} />;
   const modelControl = modelAllowed && <div className={cn(advanced && "ml-8")}>
             <RoutineModelPicker bot={bots.find((bot) => bot.id === botIds[0])} value={modelSelection} onChange={setModelSelection} />
           </div>;
@@ -819,7 +820,7 @@ export function EventEditor({
             </div>}
           </div>
   );
-  const runOnRow = kind === "routine" && !isRoomMessage && (
+  const runOnRow = !layerOn() && kind === "routine" && !isRoomMessage && (
             <div className="flex items-start gap-4">
               {isRoomGoal ? <Target size={18} className="mt-2.5 shrink-0 text-ink-secondary" /> : runOn === "cloud" ? <Cloud size={18} className="mt-2.5 shrink-0 text-ink-secondary" /> : <Laptop size={18} className="mt-2.5 shrink-0 text-ink-secondary" />}
               <div className="min-w-0 flex-1">

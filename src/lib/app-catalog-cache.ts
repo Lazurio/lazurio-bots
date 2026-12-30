@@ -4,6 +4,8 @@ import { onAppCatalogAnnounced } from "@/lib/app-catalog-signal";
 import { api } from "@/state/store";
 import { teamChats } from "@/state/team-chats";
 
+import { layerOn } from "../../shared/lazurio/areas";
+
 // The Apps catalog as this page last read it. The Apps panel and a bot's apps share the one copy and the one request, so a
 // re-opened panel paints from it at once and reads again behind.
 
@@ -45,6 +47,7 @@ function keepingKnownCards(next: ToolkitCard[], known: ToolkitCard[]): ToolkitCa
 }
 
 async function asAdmin(may: boolean): Promise<Partial<AppCatalog>> {
+  if (layerOn()) return {};
   if (!may) throw new Error("Only an owner or admin of a team reads its apps catalog.");
   return api("/api/connectors/catalog");
 }

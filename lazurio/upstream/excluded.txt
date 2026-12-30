@@ -1,0 +1,5 @@
+# Paths of the upstream release that never enter this repository, its history or a package.
+# The upstream enterprise licence does not allow distribution. Upstream builds and tests without this folder.
+enterprise
+# Upstream's automation would run here with this repository's rights. It is not part of the product.
+.github/workflows

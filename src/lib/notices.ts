@@ -1,5 +1,5 @@
 import { hintSeen, hintSeenPatch, type OnboardingStatus } from "@/lib/onboarding";
-import { lacksRuns } from "@/state/held-runs";
+import { lacksRuns } from "@/state/held-runs"; import { lazurioNoticeOff } from "../lazurio/words";
 
 /** "MausBot is better with your team": once per person whom What's new has nothing for (a Team Cloud's members), on every
  * surface but a branded build or an organization's desktop. On a Team Cloud its record is each person's (TEAM_PERSONAL_HINTS). */
@@ -104,6 +104,7 @@ export const MUST_ACT: readonly NoticeId[] = [GROK_MOVE_NOTICE, PHONE_UPDATE_NOT
  * `closed`: that notice was closed in this page, so it doesn't come back however its facts read. The following cards follow
  * only once the launch's notice is gone, so two cards never share the corner. */
 export function nextNotice(facts: NoticeFacts, seen: (id: NoticeId) => boolean, launch: NoticeId | null = null, closed = false): NoticeId | null {
+  if (lazurioNoticeOff()) return null;
   const launchUp = launch !== null && !closed && !seen(launch) && facts[launch] !== false;
   let held = false;
   for (const id of NOTICES) {
@@ -147,7 +148,7 @@ const stored = (id: string): string | null => { try { return localStorage.getIte
 const store = (id: string, value: string) => { try { localStorage.setItem(id, value); } catch {} };
 
 export function noticeSeen(record: OnboardingStatus | undefined, id: string): boolean {
-  return hintSeen(record, id) || stored(id) === "1";
+  return lazurioNoticeOff() || hintSeen(record, id) || stored(id) === "1";
 }
 
 export function dismissNotice(record: OnboardingStatus | undefined, id: string): { onboarding: { hintsSeen: string[] } } | null {

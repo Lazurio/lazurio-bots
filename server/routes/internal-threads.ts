@@ -10,6 +10,8 @@ import { conversationLanguage, serverLine } from "../server-lines.ts";
 import { WAIT_THREAD_ENDED_REASON } from "../host/archived-waits.ts";
 import { recentlySettledFor } from "../assignment-recent.ts";
 
+import { lazurioMainSees, lazurioWaitingFirst } from "../lazurio/layer.ts";
+
 const THREADS_PAGE = 100;
 
 type ThreadState = "running" | "waiting-on-you" | "queued" | "idle" | "closed";
@@ -108,13 +110,14 @@ export function createInternalThreadRoutes(deps: {
       for (const peer of peers) {
         for (const task of store.tasks(peer.id)) {
           const opener = task.openedBy;
+          const seen = lazurioMainSees(from, task); if (seen !== undefined && shown(task.threadId)) { visible.push({ bot: peer, task, openedAt: seen, ...(opener && opener.botId !== from.id ? { openedBy: opener.name } : {}) }); continue; }
           if (!opener || !shown(task.threadId)) continue;
           const mine = opener.botId === from.id;
           if (!mine && !chiefTidies(from, task, store.bot(opener.botId), peer)) continue;
           visible.push({ bot: peer, task, openedAt: opener.at, ...(mine ? {} : { openedBy: opener.name }) });
         }
       }
-      visible.sort((a, b) => b.openedAt - a.openedAt);
+      visible.sort((a, b) => lazurioWaitingFirst(from, a.task, b.task) || b.openedAt - a.openedAt);
       const selected = visible.slice(start, start + THREADS_PAGE);
       if (selected.length === 0) return json(res, 200, { threads: [], total: visible.length, page, pageSize: THREADS_PAGE, recentlySettled });
       const pageThreads = new Map<string, Set<string>>();

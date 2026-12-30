@@ -19,7 +19,7 @@ import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile";
 import { BotAvatar } from "./Avatar";
 import { useAvatarImage } from "./avatar-editing";
 import { MausBotCustomize } from "./MausBotCustomize";
-import { usePrefersReducedMotion } from "./mascot-clock";
+import { usePrefersReducedMotion } from "./mascot-clock"; import { lazurioNoticeOff } from "../lazurio/words";
 
 const LOOK = ["name", "color", "mascotBody", "avatarUrl", "avatarCrop", "avatarZoom", "avatarFocusX", "avatarFocusY"] as const;
 export type WelcomeDraft = Pick<Bot, (typeof LOOK)[number]>;
@@ -88,7 +88,7 @@ export function MausBotWelcome({ viewer }: { viewer: WelcomeViewer | null }) {
   const [shownFor, setShownFor] = useState<string | null>(null);
   const [closed, setClosed] = useState(false);
   const shown = useStoreSelector((s) => (shownFor && !closed ? s.bots.find((candidate) => candidate.id === shownFor) : undefined));
-  const due = !closed && ready;
+  const due = !closed && ready && !lazurioNoticeOff();
   useEffect(() => {
     if (!due || !bot) return;
     markLaunchDialog("mausbot");

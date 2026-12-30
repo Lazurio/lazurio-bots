@@ -54,10 +54,11 @@ function rowsOf(logins: LoginSummary[], secrets: Array<VaultSecret | LinkedSecre
   return rows.filter((row) => !q || row.key.toLowerCase().includes(q)).sort((a, b) => a.key.localeCompare(b.key));
 }
 
+import { layerOn } from "../../shared/lazurio/areas";
 /** Whether a bot's settings offer its Vault: the same people the Vault page shows anything to, on this server. */
 export function useShowsBotVault(): boolean {
   const ownerOrAdmin = useOwnerOrAdmin(), team = useStoreSelector((s) => Boolean(s.config?.team));
-  return window.ogb?.remoteClient?.active !== true && (ownerOrAdmin !== false || team);
+  return !layerOn() && window.ogb?.remoteClient?.active !== true && (ownerOrAdmin !== false || team);
 }
 
 /** With `botId`, one bot's view: only what that bot may use, and anything added starts kept to it. */

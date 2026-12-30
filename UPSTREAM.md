@@ -1,0 +1,47 @@
+# Taking upstream's releases
+
+The branch `upstream` holds one commit per release we took: the release's own tree without the paths in
+`lazurio/upstream/excluded.txt`. `main` merges it. Upstream's history is not here.
+
+| Left out | Why |
+| --- | --- |
+| `enterprise/` | Under a commercial licence. It must never be in this history, a build or a package. Upstream tests its build without it. |
+| `.github/workflows/` | Upstream's automation would run under our account. Ours are named `lazurio-*.yml`. |
+
+## Which release
+
+- At least one a week, the newest stable one (`vX.Y.Z`). Sooner when it fixes a security or data problem, brings something our
+  bots need, or its owner asks for it.
+- A release we skip is contained in the next one we take.
+- The aim is about three hours from the publication of a chosen release until it is in our code, runs in our own Organizations
+  and is ready for customers. Customers get it on Saturday, or at once when the owner says so for that version.
+- Building the layer and adding features of our own may take longer and do not count. What keeps a takeover short is how our
+  changes are built: in folders of our own, with short seams in upstream's files, so that a new release never asks for a rework.
+
+## How
+
+```bash
+git switch -c take-v0.1.226 main
+lazurio/upstream/take.sh v0.1.226
+```
+
+It imports, merges, builds and checks, and stops at the first thing that needs a decision:
+
+- **A conflict** can only be in a file of `seams.txt`. Take upstream's version, put the one line back.
+- **`surface`** lists new tools, addresses, commands, settings pages and offers. Decide about each: what doesn't belong here goes
+  to `shared/lazurio/areas.ts`. Then `surface.mjs --write` records the decision.
+- **`off`** names what answers although it should not.
+
+Then open a pull request from the branch `take-<tag>`. When its head is final, put the label `release` on it: upstream's own suite and the click-through in all three modes run once on clean runners (about 400 runner minutes, 40 on the clock). A push clicks only part of the way. On an Environment some 300 of upstream's tests fail with or without our changes; to look at one here, run `lazurio/upstream/suite.sh <file>` in a checkout nobody works in, and the same file on the branch `upstream`. Checks and the review are never skipped
+to save time. Merge it with a merge commit: a squash would cut `main` off from `upstream`, and the next release would conflict
+everywhere.
+
+The time of every step is in `lazurio/upstream/takeovers/<tag>.tsv`.
+
+## Imported
+
+| Release | Upstream commit | Upstream tree | Imported tree |
+| --- | --- | --- | --- |
+| v0.1.225 | `4b25f5d8e75c286ad26fe2f82a00dc2bf3f90918` | `b16b5238ca183c103c0fdcae2bddd156fb1b2988` | `7b328bb1634d5709e143705e8dac33393bd0719b` |
+
+Anyone can repeat an import with `lazurio/upstream/import.sh <tag>` in an empty clone and compare the tree.
