@@ -27,7 +27,7 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: node scripts/check-layer-imports.mjs
-      - run: pnpm exec vitest run src/lazurio server/lazurio src/components/settings/lazurio-pages.test.ts scripts/testing/phone-route-coverage.test.ts
+      - run: pnpm exec vitest run src/lazurio server/lazurio src/components/settings/lazurio-pages.test.ts scripts/testing/phone-route-coverage.test.ts scripts/testing/*ratchet*.test.ts
       - run: node --experimental-strip-types lazurio/check-off.mjs
       # The build needs 3.7 GB; Node allows itself 2 on this runner. The same limit as upstream's Dockerfile.
       - run: NODE_OPTIONS=--max-old-space-size=6144 pnpm exec vite build && pnpm build:server
