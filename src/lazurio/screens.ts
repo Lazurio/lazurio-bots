@@ -1,0 +1,43 @@
+import { useSyncExternalStore } from "react";
+
+// The Platform's screens in Bots: the same pages Chat shows (decision 0268, point 3). The shell's element `<lazurio-screen>`
+// draws them; Bots keep the address. Upstream has no addresses of its own, so ours stands behind `#`: Back, a reload and a
+// copied link work by themselves, and upstream never sees it.
+export const SCREENS = ["apps", "files", "connections", "settings"] as const;
+export type Screen = (typeof SCREENS)[number];
+export interface Place { screen: Screen; at: string }
+
+const ADDRESS = /^#\/lazurio\/([a-z]+)(?:\?at=(.*))?$/;
+
+export function placeOf(hash: string): Place | null {
+  const [, name, at = ""] = ADDRESS.exec(hash) ?? [];
+  const screen = SCREENS.find((known) => known === name);
+  if (!screen) return null;
+  try { return { screen, at: decodeURIComponent(at) }; } catch { return { screen, at: "" }; }
+}
+
+export const addressOf = ({ screen, at }: Place): string => `#/lazurio/${screen}${at ? `?at=${encodeURIComponent(at)}` : ""}`;
+
+const subscribe = (changed: () => void) => {
+  for (const event of ["hashchange", "popstate", "lazurio-place"]) addEventListener(event, changed);
+  return () => { for (const event of ["hashchange", "popstate", "lazurio-place"]) removeEventListener(event, changed); };
+};
+const hash = () => location.hash;
+
+/** Which screen the address names, or null for upstream's own pages. */
+export const usePlace = (): Place | null => placeOf(useSyncExternalStore(subscribe, hash, () => ""));
+
+export function openPlace(place: Place): void {
+  if (addressOf(place) !== location.hash) location.hash = addressOf(place);
+}
+
+/** Back to upstream's page under it. The screen stays in the history, so Back returns to it. */
+export function leaveScreens(): void {
+  if (placeOf(location.hash) === null) return;
+  history.pushState(history.state, "", location.pathname + location.search);
+  dispatchEvent(new Event("lazurio-place"));
+}
+
+/** Served by the Environment on this page's own origin. The browser runs it once, however many ask. */
+const SHELL_SCRIPT = "/.lazurio/shell.js";
+export const loadShell = (): Promise<unknown> => import(/* @vite-ignore */ SHELL_SCRIPT);

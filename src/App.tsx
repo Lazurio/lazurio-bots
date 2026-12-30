@@ -97,7 +97,7 @@ import { isSettingsPage } from "@/components/settings/settings-pages";
 import { useBotListDrawer, useFocusPastList } from "@/hooks/use-bot-list-drawer";
 import { useSwitchHold } from "@/hooks/use-switch-hold";
 import { usePrefetchedSwitch, useReadAhead } from "@/state/use-thread-prefetch";
-import { PhoneBack } from "@/hooks/use-phone-back";
+import { PhoneBack } from "@/hooks/use-phone-back"; import { LazurioScreen, useLazurioPlace } from "@/lazurio/LazurioScreens";
 import { useRememberedSidePanel } from "@/hooks/use-remembered-side-panel";
 import { closeSidePanels } from "@/lib/page-open";
 import { phoneBackStep, phoneBackSteps } from "@/lib/phone-back";
@@ -401,7 +401,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   useEffect(() => (forTeam ? preloadTeamViews() : undefined), [forTeam]);
 
   useAppsPage(shell && pluginsOpen, `${activeView}:${selectedId}:${group?.threadId ?? chatBot?.threadId}`, dispatch);
-  useAutomationsSeenOnLeave(activeView, dispatch);
+  useAutomationsSeenOnLeave(activeView, dispatch); const lazurioPlace = useLazurioPlace(`${activeView}:${selectedId}:${chatBot?.threadId}:${settingsOpen}`, hideDrawer);
   useEffect(() => {
     if (activeView === "routines" && previousViewRef.current !== "routines") {
       calendarOriginRef.current = previousViewRef.current === "team-map" || previousViewRef.current === "web-panel" ? previousViewRef.current : "chat";
@@ -551,7 +551,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       {framed && strips}
       <div className={framed ? "relative flex min-h-0 flex-1 overflow-x-clip" : "contents"}>
       {team && <DirectMessages teamId={team.id} active={activeView === "direct" && !(shell && pluginsOpen)} />}
-      {shell && pluginsOpen ? <AppsPage /> : shell && activeView === "team" ? <TeamPage /> : activeView === "team-bots" && team ? <TeamBotDirectory /> : activeView === "direct" && team ? null : activeView === "team-map" ? (
+      {lazurioPlace ? <LazurioScreen key={lazurioPlace.screen} place={lazurioPlace} /> : shell && pluginsOpen ? <AppsPage /> : shell && activeView === "team" ? <TeamPage /> : activeView === "team-bots" && team ? <TeamBotDirectory /> : activeView === "direct" && team ? null : activeView === "team-map" ? (
         <TeamMapPage />
       ) : activeView === "files" ? (
         <FilesView />

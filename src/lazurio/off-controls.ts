@@ -57,6 +57,8 @@ export const PUT_AWAY = ["[data-default-bot-hide]", "[data-default-bot-demote]",
 
 const MARK = "data-lazurio-off";
 const CANDIDATE = "button, [role=menuitem], [role=tab], [role=radio]";
+/** The Platform's screens (LazurioScreens.tsx) can share a name with what is off, such as Apps. */
+const OURS = '[data-menu-key^="lazurio-"], [data-lazurio-open]';
 
 /** A label with a place for a name in it, such as "Sign in to {name}", is known by the words around the name. */
 const known = (labels: ReadonlyMap<string, string>, name: string): string | undefined => {
@@ -74,7 +76,7 @@ export function hideOffControls(root: ParentNode, labels: ReadonlyMap<string, st
   for (const element of all) {
     const name = element.getAttribute("aria-label") ?? (element.textContent ?? "").trim();
     const where = known(labels, name);
-    element.toggleAttribute(MARK, where !== undefined && element.matches(where));
+    element.toggleAttribute(MARK, where !== undefined && element.matches(where) && !element.matches(OURS));
   }
 }
 

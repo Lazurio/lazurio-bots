@@ -27,6 +27,12 @@ it("hides a control by its label and leaves what a person named alike", () => {
   expect([...document.querySelectorAll("[data-lazurio-off]")].map((element) => element.id)).toEqual(["apps", "tab"]);
 });
 
+it("keeps the Platform's screens that share a name with what is off", () => {
+  document.body.innerHTML = `<button role="menuitem" id="upstream" data-menu-key="apps">Apps</button><button role="menuitem" id="ours" data-menu-key="lazurio-apps">Apps</button>`;
+  hideOffControls(document, new Map([["Apps", "[role=menuitem]"]]));
+  expect([...document.querySelectorAll("[data-lazurio-off]")].map((element) => element.id)).toEqual(["upstream"]);
+});
+
 it("hides a label that carries a name", () => {
   document.body.innerHTML = `<button id="grok">Sign in to Grok</button><button id="bare">Sign in to </button><button id="other">Sign out</button>`;
   hideOffControls(document, new Map([["Sign in to {name}", "button"]]));

@@ -11,7 +11,7 @@ import { CloudRoomCard } from "./CloudRoomCard";
 import { CloudUsageCard } from "./CloudUsageMeter";
 import { endCloudHowTo, useWorkspacePlace, type WorkspacePlace } from "./DesktopWorkspaceSwitcher";
 import { SidebarConnectApps } from "./SidebarConnectApps";
-import { SidebarBottomButtons, SidebarFooterNav, useAutomationsNeedYou } from "./SidebarFooterNav";
+import { SidebarBottomButtons, SidebarFooterNav, useAutomationsNeedYou } from "./SidebarFooterNav"; import { LazurioNav } from "@/lazurio/LazurioScreens";
 import { phoneSettingsAction, SidebarPhoneButton } from "./SidebarPhoneButton";
 import { StorageNotice } from "./StorageNotice";
 import { SidebarProfileMenu, useSimpleAccount, type ArchivedBots } from "./SidebarProfileMenu";
@@ -107,13 +107,13 @@ export function SidebarFooter({ density, simple = false, owner = null, archived,
 }) {
   const dispatch = useStoreDispatch();
   const automationsNeedYou = useAutomationsNeedYou();
-  if (simple) return <SimpleSidebarFooter owner={owner} archived={archived} />;
+  if (simple) return <><LazurioNav iconsOnly={density === "icons"} /><SimpleSidebarFooter owner={owner} archived={archived} /></>;
   const icons = density === "icons";
   const toolsOpen = !icons || !toolsCollapsed;
   return (
     <div className={cn("pb-3 pt-2", icons ? "flex flex-col items-center gap-1 px-2" : "mx-2 border-t border-edge")}>
       {icons && <ToolsFoldButton collapsed={toolsCollapsed} alert={toolsCollapsed && automationsNeedYou} onToggle={onToggleTools} />}
-      {toolsOpen && <SidebarFooterNav density={density} collapsed={toolsCollapsed} onToggleCollapsed={onToggleTools} />}
+      <LazurioNav iconsOnly={icons} />{toolsOpen && <SidebarFooterNav density={density} collapsed={toolsCollapsed} onToggleCollapsed={onToggleTools} />}
       {icons ? (
         <>
           <SidebarPhoneButton density={density} onOpen={() => dispatch(phoneSettingsAction())} />

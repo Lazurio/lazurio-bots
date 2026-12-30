@@ -9,7 +9,7 @@ import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-se
 
 import { CloudRoomCard } from "./CloudRoomCard";
 import { CloudUsageCard } from "./CloudUsageMeter";
-import { useAutomationsNeedYou } from "./SidebarFooterNav";
+import { useAutomationsNeedYou } from "./SidebarFooterNav"; import { useLazurioTools } from "@/lazurio/LazurioScreens";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import { UpdateIndicator } from "./UpdateIndicator";
 
@@ -21,7 +21,7 @@ export function SidebarPhoneBar({ query, onQuery }: { query: string; onQuery: (q
   const automationsNeedYou = useAutomationsNeedYou();
   const filesReady = useCloudFilesReady();
   const skillBurger = useFeature("skillBurger");
-  const items: SidebarMenuItem[] = [
+  const items: SidebarMenuItem[] = [...useLazurioTools(),
     {
       key: "automations",
       label: t("sidebar.nav.automations"),
