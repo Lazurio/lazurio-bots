@@ -10,7 +10,7 @@ import { conversationLanguage, serverLine } from "../server-lines.ts";
 import { WAIT_THREAD_ENDED_REASON } from "../host/archived-waits.ts";
 import { recentlySettledFor } from "../assignment-recent.ts";
 
-import { lazurioMainSees } from "../lazurio/layer.ts";
+import { lazurioMainSees, lazurioWaitingFirst } from "../lazurio/layer.ts";
 
 const THREADS_PAGE = 100;
 
@@ -117,7 +117,7 @@ export function createInternalThreadRoutes(deps: {
           visible.push({ bot: peer, task, openedAt: opener.at, ...(mine ? {} : { openedBy: opener.name }) });
         }
       }
-      visible.sort((a, b) => b.openedAt - a.openedAt);
+      visible.sort((a, b) => lazurioWaitingFirst(from, a.task, b.task) || b.openedAt - a.openedAt);
       const selected = visible.slice(start, start + THREADS_PAGE);
       if (selected.length === 0) return json(res, 200, { threads: [], total: visible.length, page, pageSize: THREADS_PAGE, recentlySettled });
       const pageThreads = new Map<string, Set<string>>();

@@ -55,13 +55,18 @@ export const lazurioMainBot = (): { pinned?: true } => layerOn() ? { pinned: tru
 
 /** Upstream shows a Chief the threads bots opened on bots it manages, never what a person gave a bot nor a routine's run. The
  * main bot is asked what the bots are working on, so it sees the title and state of everything that waits for a person or
- * moved in the last day, whoever started it. The answer is its place in the list, newest first: what waits stands ahead, so a
- * day of routine runs does not push an old question to a later page. Undefined leaves the thread to upstream's own rule. */
+ * moved in the last day, whoever started it. The answer is when it last moved. Undefined leaves the thread to upstream's rule. */
 export function lazurioMainSees(from: { defaultBot?: unknown }, task: { archivedAt?: number; closedBy?: unknown; activity?: string; createdAt: number; updatedAt?: number }, now = Date.now()): number | undefined {
   if (!layerOn() || !from.defaultBot || task.archivedAt !== undefined || task.closedBy) return undefined;
   const moved = task.updatedAt ?? task.createdAt;
-  return task.activity === "waiting-on-you" ? now + moved / 1e6 : moved > now - 86_400_000 ? moved : undefined;
+  return task.activity === "waiting-on-you" || moved > now - 86_400_000 ? moved : undefined;
 }
+
+type Waits = { archivedAt?: number; closedBy?: unknown; activity?: string };
+const waits = (task: Waits): number => Number(task.activity === "waiting-on-you" && task.archivedAt === undefined && !task.closedBy);
+/** What waits for a person stands ahead in the main bot's list, so a day of routine runs does not push an old question to a
+ * later page. Zero leaves the order to upstream. */
+export const lazurioWaitingFirst = (from: { defaultBot?: unknown }, a: Waits, b: Waits): number => layerOn() && from.defaultBot ? waits(b) - waits(a) : 0;
 
 /** No phone hangs on an Environment: its bots get no tools for one. */
 export const lazurioWithoutPhone = (): boolean => layerOn();
