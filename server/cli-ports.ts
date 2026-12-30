@@ -1,7 +1,7 @@
 import { createServer } from "node:net";
 
 import { api } from "./cli-local-server.ts";
-import { DISCOVERY_PORTS, readListenUrl } from "./listen-url.ts";
+import { DISCOVERY_PORTS, readListenUrl } from "./listen-url.ts"; import { lazurioOwnServer } from "./lazurio/own-server.ts";
 
 interface PortOptions {
   port: number;
@@ -40,7 +40,7 @@ export async function onFreePort<T extends PortOptions>(
 }
 
 /** With no port named, the one where this data folder's running server answers. */
-export async function atRunningServer<T extends PortOptions & { dataDir: string }>(options: T, answers: (port: number) => Promise<boolean> = serverUp): Promise<T> {
+export async function atRunningServer<T extends PortOptions & { dataDir: string }>(options: T, answers: (port: number) => Promise<boolean> = lazurioOwnServer(options.dataDir, serverUp)): Promise<T> {
   const recorded = options.portChosen ? null : readListenUrl(options.dataDir);
   const port = recorded ? Number(recorded.slice(recorded.lastIndexOf(":") + 1)) : options.port;
   return port !== options.port && await answers(port) ? { ...options, port } : options;

@@ -99,6 +99,14 @@ try {
     }
   }
 
+  // Engines run on the Environment's sign-ins: nothing here offers to sign one in, install it or take a key for it.
+  const { instances = [] } = await fetch(`${base}/api/instances`).then((r) => r.json());
+  expect(instances.length > 0, "no engine is listed");
+  for (const engine of instances) {
+    expect(engine.readOnly && !engine.install && !engine.authentication, `engine ${engine.instanceId} can be set up here`);
+    expect(["claude", "codex"].includes(engine.instanceId) || engine.snapshot.unverified || (engine.snapshot.state === "available" && engine.snapshot.authenticated !== false), `engine ${engine.instanceId} is listed and not ready`);
+  }
+
   const config = await fetch(`${base}/api/config`).then((r) => r.json());
   expect(config.features?.browser === false, "the built-in browser is on");
   expect(config.privacy?.offTheGrid === true || config.features?.offTheGrid === true, "data may be sent to upstream");

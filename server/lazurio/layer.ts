@@ -4,6 +4,7 @@ import type { AppConfig } from "../config.ts";
 import type { ManagedPolicy } from "../managed-policy.ts";
 import { PASS, type RouteHandler } from "../routes/pass.ts";
 import { layerOn, OFF_TOOLS, routeOff } from "../../shared/lazurio/areas.ts";
+import { withoutPageCheck } from "./page-check.ts";
 
 // Upstream reads switches and announcements from its repository and applies them to running servers, how conversations are
 // stored among them. What runs here changes only with a release we took. Its own variable turns the reading off.
@@ -41,13 +42,23 @@ export function lazurioConfig(config: AppConfig): AppConfig {
   };
 }
 
+/** Engines run on the Environment's sign-ins. Upstream shows an engine somebody else manages without its sign-in, key, program
+ * and address, and refuses to change it. */
+export const lazurioOwnsEngines = (): boolean => layerOn();
+type Engine = { instanceId: string; snapshot: { state: string; authenticated?: boolean; unverified?: boolean } };
+/** What is not ready cannot be set up here, so it is not listed; the two everyone knows stay, to say that they are signed out. */
+export function lazurioEngines<T extends Engine>(engines: T[]): T[] {
+  const ready = ({ snapshot }: T) => snapshot.unverified === true || (snapshot.state === "available" && snapshot.authenticated !== false);
+  return layerOn() ? engines.filter((engine) => ready(engine) || engine.instanceId === "claude" || engine.instanceId === "codex") : engines;
+}
+
 export const lazurioRoutes: RouteHandler = async ({ path, res, json }) => {
   if (!layerOn() || !routeOff(path)) return PASS;
   json(res, 404, { error: "This is not part of Lazurio Bots. Use the Environment's own tools.", code: "lazurio_off" });
 };
 
 export function withoutOffTools<T extends { name: string }>(tools: T[]): T[] {
-  return layerOn() ? tools.filter((tool) => !OFF_TOOLS.has(tool.name)) : tools;
+  return layerOn() ? tools.filter((tool) => !OFF_TOOLS.has(tool.name)).map(withoutPageCheck) : tools;
 }
 
 /** The main bot stands first and stays there, as the Chat Coordinator does among the chats. */

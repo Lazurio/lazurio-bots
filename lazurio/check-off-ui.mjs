@@ -53,6 +53,8 @@ const inPage = `(() => {
   const top = () => [...document.querySelectorAll("[role=menu],[role=dialog],[role=alertdialog]")].filter((el) => shown(el)).pop();
   // Where a control stands: the menu or dialog on top by its name, its heading or its first item. The same control there is tried once.
   window.__place = () => { const el = top(); if (!el) return ""; const by = el.getAttribute("aria-labelledby"); return name(el.getAttribute("aria-label") ? el : (by && document.getElementById(by.split(" ")[0])) || el.querySelector("h1,h2,h3,[role=menuitem],button") || el); };
+  // A sign-in or a key belongs to the Environment, so no field for one may be in sight.
+  window.__fields = () => [...document.querySelectorAll("input[type=password],[data-key-row],[data-key-input],[data-code-paste],[data-redirect-paste],[data-engine-setup-api-key],[data-no-engines-api-keys]")].filter(shown).map((el) => el.getAttribute("aria-label") || el.innerText?.slice(0, 60) || el.placeholder || el.tagName);
   window.__controls = () => [...(top() ?? document).querySelectorAll("button,[role=menuitem],[role=tab],[role=switch],a[href]")].filter(shown)
     .map((el) => { const card = el.closest("[data-settings-block]"); return { el, key: (card ? card.dataset.settingsBlock + " > " : "") + name(el) }; }).filter((c) => !/^$|> $/.test(c.key));
   window.__spot = (key) => { const c = window.__controls().find((c) => c.key === key); if (!c) return null; if (c.el.tagName === "A") c.el.addEventListener("click", (e) => e.preventDefault(), { once: true });
@@ -147,6 +149,8 @@ try {
           await page.settle();
           const off = [...new Set((await page.run("window.__asked") ?? []).filter((asked) => routeOff(asked) && !byItself.has(asked)))];
           if (off.length) { dead.set([...path, key].join(" › "), off); console.error(`DEAD  ${[...path, key].join(" › ")}  →  ${off.join(" ")}`); }
+          const fields = await page.run("window.__fields()") ?? [];
+          if (fields.length) { dead.set([...path, key].join(" › "), fields); console.error(`KEY  ${[...path, key].join(" › ")}  →  ${fields.join(", ")}`); }
           const after = await page.keys(), added = after.filter((k) => !before.includes(k));
           if (added.length && path.length + 1 < DEPTH) queue.push({ path: [...path, key], fresh: added });
           if (JSON.stringify(after) !== JSON.stringify(before) && !await page.open(path)) break;
@@ -162,8 +166,11 @@ if (list) for (const line of met.sort()) console.log(line);
 for (const path of missed) console.log(`gone before it was tried  ${path}`);
 // A check that did not get into Settings proves nothing about them.
 const words = JSON.parse(readFileSync(join(root, "src/locales/en.json"), "utf8"));
-const unseen = ["sidebar.menu.settings", "settings.group.ai", "settings.page.features", "settings.page.importExport", "settings.section.people", "settings.section.appearance", "sidebar.nav.automations"]
+const unseen = ["sidebar.menu.settings", "settings.group.ai", "settings.page.features", "settings.page.importExport", "settings.section.appearance", "sidebar.nav.automations"]
   .map((key) => words[key]).filter((word) => !met.some((path) => path.endsWith(word)));
+// Some controls do harm without asking an address first. None of them may have been in sight.
+const NEVER = ["automations.editor.app.cloud", "routines.runsOn.boat", "automations.newBox.whenAppEvent", "automations.recipes.open", "people.invite", "settings.simple.people.invite", "settings.simple.ai.setUp", "call.live.callWith", "chat.speak.read"];
+for (const key of NEVER) if (!words[key]) { dead.set(key, []); console.error(`upstream has no text ${key} any more; look at NEVER in this file`); } else for (const path of met) if (new RegExp(`(?:^| › |> )${words[key].replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\w+\}/g, ".+")}$`).test(path)) { dead.set(path, [key]); console.error(`IN SIGHT  ${path}`); }
 if (unseen.length) console.error(`NOT REACHED  ${unseen.join(", ")}`);
 console.log(`asked by the page as it opens; what shows the answer must be hidden: ${alone.sort().join(" ") || "nothing"}`);
 console.log(`${met.length} controls tried, ${missed.length} gone before that, ${dead.size} lead to what is off`);
