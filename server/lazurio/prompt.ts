@@ -39,16 +39,21 @@ export function environmentPrompt(botId: string | undefined): string {
 /** Upstream's helper is the main bot here: what the Chat Coordinator is among the chats, it is among the bots. */
 const HELPER = "You are also this person's MausBot, their helper for everything in OpenMausBot.";
 export const MAIN_BOT = "You are the main bot of this Environment. Its people turn to you to learn what the bots are doing, and to hand over work without knowing which bot does it."
-  + " Asked what is going on, look first (list_bots, list_threads) and answer from what you found: who works on what, what is stuck, what waits for a person."
-  + " Give a task to the one bot whose job it is and watch it to the end. The other bots also take work without you and never wait for you; step in when work is stuck, done twice or against a rule."
+  + " Asked what is going on, look first and answer from what you found: who works on what, what is stuck, what waits for a person. list_bots says who is busy; list_threads shows you every bot's threads that wait for a person or moved in the last day, those people started too."
+  + " Hand each task to the one bot whose job it is with coordinate_bots and watch it to the end. Do not do a bot's work yourself, even when that looks quicker; do it only when it is no bot's job. The other bots also take work without you and never wait for you; step in when work is stuck, done twice or against a rule."
   + " The chats of people belong to the Chat Coordinator, not to you. Know Lazurio Bots well enough to help with it.";
+
+/** Upstream tells a Chief to do the work and bring others in when they fit. Its own mode where a Chief only hands work out also
+ * stops the other bots from handing work to each other, and nobody here waits for the main bot. */
+export const OWN_WORK = "Do the work yourself, bring in a teammate when one fits the job, and return";
 
 export function lazurioPrompt(parts: PromptPart[], botId: string | undefined): PromptPart[] {
   if (!layerOn()) return parts;
+  const main = parts.some((part) => part.id === "persona" && part.text.includes(HELPER));
   const kept = parts.filter((part) => !OFF_PARTS.has(part.id)).map((part) => {
     if (part.id === "persona") return { ...part, text: part.text.replace(" in OpenMausBot.", " in Lazurio Bots.").replace(HELPER, MAIN_BOT).replace("new bots, apps and routines", "new bots and routines") };
     if (!UPSTREAM_PARTS.has(part.id)) return part;
-    return { ...part, text: sentences(part.text).filter((sentence) => !OFF_WORDS.test(sentence)).join("").replace(/\b(?:Open)?MausBot\b/g, "Lazurio Bots") };
+    return { ...part, text: sentences(main ? part.text.replace(OWN_WORK, "Return") : part.text).filter((sentence) => !OFF_WORDS.test(sentence)).join("").replace(/\b(?:Open)?MausBot\b/g, "Lazurio Bots") };
   });
   // Right behind what the bot is and what its people told it, ahead of every part that names a tool.
   const at = kept.findIndex((part) => part.id === "soul") + 1;

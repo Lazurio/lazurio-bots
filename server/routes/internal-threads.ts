@@ -10,6 +10,8 @@ import { conversationLanguage, serverLine } from "../server-lines.ts";
 import { WAIT_THREAD_ENDED_REASON } from "../host/archived-waits.ts";
 import { recentlySettledFor } from "../assignment-recent.ts";
 
+import { lazurioMainSees } from "../lazurio/layer.ts";
+
 const THREADS_PAGE = 100;
 
 type ThreadState = "running" | "waiting-on-you" | "queued" | "idle" | "closed";
@@ -108,6 +110,7 @@ export function createInternalThreadRoutes(deps: {
       for (const peer of peers) {
         for (const task of store.tasks(peer.id)) {
           const opener = task.openedBy;
+          if (!opener && lazurioMainSees(from, task) && shown(task.threadId)) visible.push({ bot: peer, task, openedAt: task.updatedAt ?? task.createdAt });
           if (!opener || !shown(task.threadId)) continue;
           const mine = opener.botId === from.id;
           if (!mine && !chiefTidies(from, task, store.bot(opener.botId), peer)) continue;

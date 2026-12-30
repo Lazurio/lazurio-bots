@@ -86,6 +86,15 @@ try {
     const servers = Object.keys(turn.mcpConfig?.mcpServers ?? {});
     expect(!servers.some((name) => /browser|computer|phone|composio|highlevel|email/i.test(name)), `a bot is given the servers ${servers}`);
     console.log(`a turn: ${turn.systemPrompt.length} characters of instructions, servers ${servers.join(", ")}`);
+    if (!without) {
+      const { MAIN_BOT, OWN_WORK } = await import("../server/lazurio/prompt.ts");
+      expect(readFileSync(new URL("../server/chief-of-staff.ts", import.meta.url), "utf8").includes(OWN_WORK), "upstream reworded what a Chief does itself; look at OWN_WORK in server/lazurio/prompt.ts");
+      rmSync(env.FAKE_CLAUDE_DUMP);
+      await send(`/api/bots/${main[0].id}/messages`, { text: "Hello" });
+      for (let i = 0; i < 80 && !existsSync(env.FAKE_CLAUDE_DUMP); i++) await new Promise((r) => setTimeout(r, 250));
+      const told = existsSync(env.FAKE_CLAUDE_DUMP) ? JSON.parse(readFileSync(env.FAKE_CLAUDE_DUMP, "utf8")).systemPrompt : "";
+      expect(told.includes(MAIN_BOT) && !told.includes(OWN_WORK), "the main bot's turn does not carry its role, or tells it to do the bots' work");
+    }
   }
 
   const config = await fetch(`${base}/api/config`).then((r) => r.json());
