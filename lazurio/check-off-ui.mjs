@@ -72,14 +72,16 @@ async function tab() {
   const { targetId } = await ask(2, "Target.createTarget", { url: "about:blank", browserContextId });
   const socket = await connect(`ws://127.0.0.1:${debug}/devtools/page/${targetId}`);
   let id = 0; const waiting = new Map();
-  socket.onmessage = ({ data }) => { const m = JSON.parse(data); if (m.id) { waiting.get(m.id)?.(m); waiting.delete(m.id); } else if (m.method === "Page.javascriptDialogOpening") void send("Page.handleJavaScriptDialog", { accept: m.params.type === "beforeunload" }); };
+  // What the page still waits for: its code and its data. A stream that stays open is let go after five seconds.
+  const loading = new Map(), quiet = () => ![...loading.values()].some((since) => Date.now() - since < 5_000);
+  socket.onmessage = ({ data }) => { const m = JSON.parse(data); if (m.id) { waiting.get(m.id)?.(m); waiting.delete(m.id); } else if (m.method === "Network.requestWillBeSent") { if (!/EventSource|WebSocket|Ping/.test(m.params.type)) loading.set(m.params.requestId, Date.now()); } else if (/^Network\.loading(Finished|Failed)$/.test(m.method)) loading.delete(m.params.requestId); else if (m.method === "Page.javascriptDialogOpening") void send("Page.handleJavaScriptDialog", { accept: m.params.type === "beforeunload" }); };
   const send = (method, params = {}) => new Promise((done) => {
     const own = ++id, late = setTimeout(() => { waiting.delete(own); if (list) console.log(`no answer to ${method} ${String(params.expression ?? "").slice(0, 80)}`); done({}); }, 10_000);
     waiting.set(own, (m) => { clearTimeout(late); done(m); }); socket.send(JSON.stringify({ id: own, method, params }));
   });
   const run = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result?.result?.value;
   if (phone) await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-  await send("Page.enable"); await send("Page.addScriptToEvaluateOnNewDocument", { source: inPage });
+  await send("Network.enable"); await send("Page.enable"); await send("Page.addScriptToEvaluateOnNewDocument", { source: inPage });
   // A real press and release: menus open on the press, which an element's own click() never sends.
   const click = async (key) => {
     const spot = await run(`window.__spot?.(${JSON.stringify(key)})`); if (!spot) return false;
@@ -87,8 +89,10 @@ async function tab() {
     return true;
   };
   const keys = async () => (await run("window.__controls?.().map((c) => c.key)")) ?? [];
-  /** The page has settled once what is in sight stops changing and moving. */
-  const settle = async () => { let last = ""; for (let i = 0; i < 25; i++) { await wait(120); const now = await run("JSON.stringify(window.__controls?.().map((c) => [c.key, Math.round(c.el.getBoundingClientRect().left)]) ?? [])"); if (now === last && now !== "[]") return; last = now; } };
+  /** The page has settled once nothing it asked for is under way and what is in sight has stopped changing and moving, seen by the page itself: a busy machine is slow to draw. */
+  const settle = async () => { let last = "", same = 0; for (let i = 0; i < 100 && same < 2; i++) {
+    await wait(120); const now = await run("new Promise((done) => { const see = () => done(JSON.stringify(window.__controls?.().map((c) => [c.key, Math.round(c.el.getBoundingClientRect().left)]) ?? [])); requestAnimationFrame(() => requestIdleCallback(see, { timeout: 2000 })); setTimeout(see, 3000); })");
+    same = quiet() && now && now !== "[]" && now === last ? same + 1 : 0; last = now; } };
   const open = async (path) => {
     // A machine that changes its network under way interrupts a load; the load is asked for again.
     for (let i = 0; ; i++) {
@@ -171,7 +175,7 @@ if (list) for (const line of met.sort()) console.log(line);
 for (const path of missed) console.log(`gone before it was tried  ${path}`);
 // A check that did not get into Settings proves nothing about them.
 const words = JSON.parse(readFileSync(join(root, "src/locales/en.json"), "utf8"));
-const unseen = ["sidebar.menu.settings", "settings.group.ai", "settings.page.features", "settings.page.importExport", "settings.section.appearance", "sidebar.nav.automations"]
+const unseen = ["sidebar.menu.settings", "settings.group.ai", "settings.page.features", "settings.page.importExport", "settings.section.appearance", "sidebar.nav.automations", ...(mode === "0" ? ["botPanel.advanced.title", "botPanel.avatar.more"] : ["botSettings.sections.identity"])]
   .map((key) => words[key]).filter((word) => !met.some((path) => path.endsWith(word)));
 // Some controls do harm without asking an address first. None of them may have been in sight.
 const NEVER = ["model.addApiKeys", "botIdentity.ai.openImageSettings", "automations.editor.app.cloud", "routines.runsOn.boat", "automations.newBox.whenAppEvent", "automations.recipes.open", "people.invite", "settings.simple.people.invite", "settings.simple.ai.setUp", "call.live.callWith", "chat.speak.read"];
