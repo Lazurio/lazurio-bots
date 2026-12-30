@@ -110,7 +110,7 @@ export function createInternalThreadRoutes(deps: {
       for (const peer of peers) {
         for (const task of store.tasks(peer.id)) {
           const opener = task.openedBy;
-          if (!opener && lazurioMainSees(from, task) && shown(task.threadId)) visible.push({ bot: peer, task, openedAt: task.updatedAt ?? task.createdAt });
+          const seen = lazurioMainSees(from, task); if (seen !== undefined && shown(task.threadId)) { visible.push({ bot: peer, task, openedAt: seen, ...(opener && opener.botId !== from.id ? { openedBy: opener.name } : {}) }); continue; }
           if (!opener || !shown(task.threadId)) continue;
           const mine = opener.botId === from.id;
           if (!mine && !chiefTidies(from, task, store.bot(opener.botId), peer)) continue;
