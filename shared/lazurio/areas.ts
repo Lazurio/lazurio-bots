@@ -53,7 +53,7 @@ export const OFF_AREAS: readonly OffArea[] = [
     why: "Engines and bots use the Environment's own sign-ins and its vault.",
     tools: ["request_sign_in", "fill_login"],
     routes: api("logins", "google-sign-in", "instances/antigravity-accounts", "instances/chatgpt-accounts", "instances/claude-accounts", "instances/*/auth", "instances/*/install",
-      "instances/*/leftover-files", "instances/hidden", "instances/openai-compat", "instances/ollama", "instances/claude-endpoint", "instances/codex-endpoint", "instances/claude-bedrock",
+      "instances/*/leftover-files", "instances/openai-compat", "instances/ollama", "instances/claude-endpoint", "instances/codex-endpoint", "instances/claude-bedrock",
       "instances/*/claude-endpoint", "instances/*/codex-endpoint", "instances/*/claude-bedrock", "instances/*/claude-update", "cli-candidates", "cli-test", "keys/test", "team-library/cursor/sign-in", "internal/fill-login", "internal/request-sign-in", "internal/signed-in"),
     pages: ["vault", "account"],
     blocks: ["account", "ai-keys-fold", "ai-keys", "routing", "routing-key", "routing-jobs", "workers-ai", "meeting-decisions", "images", "videos"],
