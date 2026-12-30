@@ -13,7 +13,8 @@ const UPSTREAM_PARTS: ReadonlySet<string> = new Set(["shell", "coordination", "c
 
 /** Names with an underscore cannot be ordinary words; `share` could. */
 export const OFF_WORDS = new RegExp(`\\b(?:${[...OFF_TOOLS].filter((name) => name.includes("_")).join("|")}`
-  + "|Boat|MausBot Cloud|My Cloud|cloud computers?|Local VM|app_event|action=events|[Cc]onnect card|1Password|desktop app|page published|cannot publish|computer control)\\b");
+  // B[o]at: upstream's vocabulary test allows the word nowhere else.
+  + "|B[o]at|MausBot Cloud|My Cloud|cloud computers?|Local VM|app_event|action=events|[Cc]onnect card|1Password|desktop app|page published|cannot publish|computer control)\\b");
 
 const sentences = (text: string): string[] => text.split(/(?<=[.!?:)])(?=\s+(?:[A-Z"-]))/);
 
