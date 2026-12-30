@@ -17,6 +17,8 @@ export interface OffArea {
   /** Parts of a page that stays: their data-settings-block, data-settings-group, data-import-section, data-glance,
    *  data-sidebar-nav or data-feature-switch. */
   blocks?: readonly string[];
+  /** Offers under the main bot's introduction (IntroChip and SetupStep in src/lib/default-bot.ts). */
+  steps?: readonly string[];
   /** Entries of the search in Settings (settings-index.ts) that would open such a part. */
   search?: readonly string[];
   /** Parts of a bot's own Access page (AccessPart in src/components/bot-settings/AccessSection.tsx). */
@@ -41,6 +43,7 @@ export const OFF_AREAS: readonly OffArea[] = [
       "email", "icloud-calendar", "postiz", "network-connectors", "telegram", "slack", "hindsight",
       "internal/connectors", "internal/mcp-servers", "internal/x", "internal/research", "internal/hindsight", "internal/email", "internal/icloudcalendar", "internal/device"),
     blocks: ["apps", "external-memory", "grok-move"],
+    steps: ["apps", "import", "phone"],
     search: ["apps", "external-memory", "grok-move", "ai-apps"],
     access: ["apps", "phone", "mcp", "xResearch"],
     keys: ["composio", "treg", "postiz", "hindsight"],
@@ -60,6 +63,7 @@ export const OFF_AREAS: readonly OffArea[] = [
     why: "An Environment is never a tenant of upstream's cloud and nothing in it sells one.",
     routes: api("auth/email", "cloud-move", "cloud-send", "cloud-connections", "cloud", "move", "sync", "bot-link", "team-move-in", "customers"),
     pages: ["plan", "storage", "customers", "installations"],
+    steps: ["cloud"],
     commands: ["account", "fleet", "platform"],
   },
   {
@@ -123,6 +127,7 @@ export function routeOff(path: string): boolean {
 export const layerOn = (): boolean => LAYER && Reflect.get(globalThis, "lazurioLayer") !== false;
 
 export const OFF_BLOCKS: ReadonlySet<string> = new Set(OFF_AREAS.flatMap((area) => area.blocks ?? []));
+export const OFF_STEPS: ReadonlySet<string> = new Set(OFF_AREAS.flatMap((area) => area.steps ?? []));
 const OFF_SEARCH: ReadonlySet<string> = new Set(OFF_AREAS.flatMap((area) => area.search ?? []));
 const OFF_ACCESS: ReadonlySet<string> = new Set(OFF_AREAS.flatMap((area) => area.access ?? []));
 const OFF_KEYS: ReadonlySet<string> = new Set(OFF_AREAS.flatMap((area) => area.keys ?? []));

@@ -1,0 +1,26 @@
+{
+  "en": {
+    "intro": [
+      "Hi! I'm the Coordinator, the main bot of this Environment.",
+      "I know what the bots here are working on. Give me a task and I'll hand it to the right bot, watch it to the end and tell you how it went.",
+      "Ask me what is going on, or tell me what you need done."
+    ],
+    "followup": {
+      "own": "I can start right away. Hand me a task, or tell me about work that repeats and I'll set up a bot for it.",
+      "backup": "For now I'm thinking with a free backup model. Sign in with your own AI in Settings and I'll take it from there.",
+      "none": "Before I can work, I need an AI to think with. Sign in with yours in Settings and I'll take it from there."
+    }
+  },
+  "cs": {
+    "intro": [
+      "Dobrý den, jsem Koordinátor, hlavní bot tohoto Prostředí.",
+      "Vím, na čem tu boti pracují. Zadejte mi úkol, předám ho správnému botovi, dohlédnu na něj a řeknu vám, jak dopadl.",
+      "Zeptejte se, co se právě děje, nebo napište, co potřebujete."
+    ],
+    "followup": {
+      "own": "Můžu začít hned. Zadejte mi úkol, nebo popište práci, která se opakuje, a založím na ni bota.",
+      "backup": "Zatím přemýšlím se záložním modelem zdarma. Přihlaste v Nastavení vlastní AI a budu pokračovat s ní.",
+      "none": "Než začnu pracovat, potřebuji AI. Přihlaste ji prosím v Nastavení."
+    }
+  }
+}

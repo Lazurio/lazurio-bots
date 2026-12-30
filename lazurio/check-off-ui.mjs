@@ -1,5 +1,6 @@
 // Clicks through the running interface and fails when something in sight leads to what is switched off.
-// Usage: CHROME=<chrome> node --experimental-strip-types lazurio/check-off-ui.mjs [folder of the built interface, dist by default] [--phone]
+// Usage: CHROME=<chrome> node --experimental-strip-types lazurio/check-off-ui.mjs [folder of the built interface, dist by default] [--phone] [--advanced]
+// Simple mode is what people get; upstream keeps an Advanced one in Settings, which must not lead anywhere either.
 // A control is dead when its click asks an address of shared/lazurio/areas.ts. The list of controls it met goes to stdout with --list.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -16,6 +17,7 @@ if (!existsSync(join(dist, "index.html"))) throw new Error(`no built interface i
 const chrome = process.env.CHROME ?? "google-chrome";
 // A phone has menus of its own.
 const phone = process.argv.includes("--phone");
+const mode = process.argv.includes("--advanced") ? "1" : "0";
 const home = mkdtempSync(join(tmpdir(), "lazurio-bots-ui-"));
 const freePort = () => new Promise((done) => { const s = createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => done(port)); }); });
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -32,7 +34,7 @@ const base = `http://127.0.0.1:${port}`;
 // Runs in the page before its own code: writes down every address asked for, and answers questions about what is in sight.
 const inPage = `(() => {
   // Every load starts from the same first screen: a click that hid the sidebar must not decide what is found after it.
-  try { localStorage.clear(); localStorage.setItem("omb-advanced-mode", "1"); } catch {}
+  try { localStorage.clear(); localStorage.setItem("omb-advanced-mode", "${mode}"); } catch {}
   // Nothing is written: a click that pauses, renames or deletes would change what the other tabs find. Its address is still noted.
   window.__asked = []; const real = window.fetch;
   window.fetch = function (input, init) {
@@ -90,7 +92,8 @@ async function tab() {
       if (i === 4) throw new Error(`the page did not come up: ${await run("document.body.innerText.slice(0, 400)")}`);
     }
     await settle();
-    for (const step of path) { if (!await click(step)) return false; await settle(); }
+    // The list of bots can come a moment after the page does.
+    for (const step of path) { if (!await until(step, () => click(step), 3_000).catch(() => false)) return false; await settle(); }
     return true;
   };
   const offer = await fetch(`${base}/api/auth/pairing`, { method: "POST", body: JSON.stringify({ scopes: ["admin", "client"] }), headers: { "content-type": "application/json", origin: base } }).then((r) => r.json());
@@ -99,7 +102,7 @@ async function tab() {
   return { run, keys, settle, open, click };
 }
 
-for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { browser.kill(); server.kill(); rmSync(home, { recursive: true, force: true }); process.exit(130); });
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { browser.kill(); server.kill(); rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); process.exit(130); });
 const dead = new Map(), seen = new Set(), met = [], missed = []; let alone = [];
 try {
   await until("the server", () => fetch(`${base}/api/health`).then((r) => r.ok)); await until("the browser", () => fetch(`http://127.0.0.1:${debug}/json/version`).then((r) => r.ok));
@@ -109,9 +112,9 @@ try {
   // A click is followed only into what it newly brought into sight, so the menus around a page are not tried again on every page.
   const queue = [{ path: [], fresh: null }]; let busy = 0;
   const DEPTH = 5;
-  // Bots made on the way have names of their own; a control of one is the control of all.
+  // Bots made on the way have names of their own; a control of one is the control of all, and so with the models on offer.
   let names = []; const learn = async () => { const { bots = [] } = await fetch(`${base}/api/bots`).then((r) => r.json()).catch(() => ({})); names = bots.map((bot) => bot.name).sort((a, b) => b.length - a.length); };
-  const plain = (key) => names.reduce((text, name) => text.replaceAll(name, "•"), key).replace(/\d+/g, "#").replace(/^Add .+, .+/, "Add a template");
+  const plain = (key) => names.reduce((text, name) => text.replaceAll(name, "•"), key).replace(/(Claude )?(Fable|Opus|Sonnet|Haiku) [\d.]+/g, "a model").replace(/\d+/g, "#").replace(/^Add .+, .+/, "Add a template");
   const claim = (path, keys, fresh, place) => keys.filter((shown) => { const key = plain(shown), id = `${plain(place ?? "")} / ${key}`; if (fresh && !fresh.includes(shown) || seen.has(id)) return false; seen.add(id); met.push([...path, key].join(" › ")); return true; });
   // What the page asks by itself, with nobody clicking, is not the doing of a control.
   // Settings ask about updates and the team map about desktops as they open; what would show the answer is hidden.
@@ -133,7 +136,11 @@ try {
           // Signing out ends the visit; everything else happens on data made for this check.
           if (/^(Sign out|Close|Close settings)$/.test(key)) continue;
           let before = await page.keys();
-          if (!before.includes(key)) { if (!await page.open(path)) break; before = await page.keys(); }
+          if (!before.includes(key)) {
+            if (!await page.open(path)) break;
+            // On a busy machine the last part of a page comes after it seemed settled.
+            before = await until(key, async () => { const now = await page.keys(); return now.includes(key) && now; }, 5_000).catch(() => page.keys());
+          }
           if (!await page.click(key)) { missed.push([...path, key].join(" › ")); continue; }
           await page.settle();
           const off = [...new Set((await page.run("window.__asked") ?? []).filter((asked) => routeOff(asked) && !byItself.has(asked)))];
