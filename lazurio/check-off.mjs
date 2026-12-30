@@ -21,6 +21,8 @@ writeFileSync(join(env.OMB_DATA_DIR, "config.json"), JSON.stringify({ instances:
 const server = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "--import", "./lazurio/log-hosts.mjs", "server/index.ts"], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
 let log = ""; server.stdout.on("data", (d) => { log += d; }); server.stderr.on("data", (d) => { log += d; });
 const base = `http://127.0.0.1:${port}`;
+// Each request on a connection of its own: the server closes an idle one, on a busy machine just as the next request takes it.
+const fetch = (url, init = {}) => globalThis.fetch(url, { ...init, headers: { ...init.headers, connection: "close" } });
 const failures = [];
 const expect = (ok, what) => { if (!ok) failures.push(what); };
 try {
@@ -69,8 +71,7 @@ try {
   }
 
   // One turn of a real bot on upstream's fake engine, which writes down what it was given.
-  // A connection of its own: the server closes an idle one, and it may do so just as the next request takes it.
-  const send = (path, body) => fetch(base + path, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json", origin: base, connection: "close" } }).then((r) => r.json());
+  const send = (path, body) => fetch(base + path, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json", origin: base } }).then((r) => r.json());
   const made = await send("/api/bots", { name: "Probe" });
   const bot = made.bot ?? made;
   await send(`/api/bots/${bot.id}/messages`, { text: "Hello" });
