@@ -54,7 +54,8 @@ const inPage = `(() => {
   // Where a control stands: the menu or dialog on top by its name, its heading or its first item. The same control there is tried once.
   window.__place = () => { const el = top(); if (!el) return ""; const by = el.getAttribute("aria-labelledby"); return name(el.getAttribute("aria-label") ? el : (by && document.getElementById(by.split(" ")[0])) || el.querySelector("h1,h2,h3,[role=menuitem],button") || el); };
   // A sign-in or a key belongs to the Environment, so no field for one may be in sight.
-  window.__fields = () => [...document.querySelectorAll("input[type=password],[data-key-row],[data-key-input],[data-code-paste],[data-redirect-paste],[data-engine-setup-api-key],[data-no-engines-api-keys]")].filter(shown).map((el) => el.getAttribute("aria-label") || el.innerText?.slice(0, 60) || el.placeholder || el.tagName);
+  // The password a person makes up for a backup of their own signs nobody in anywhere.
+  window.__fields = () => [...document.querySelectorAll("input[type=password],[data-key-row],[data-key-input],[data-code-paste],[data-redirect-paste],[data-engine-setup-api-key],[data-no-engines-api-keys]")].filter((el) => shown(el) && !el.closest("#backup-export")).map((el) => el.getAttribute("aria-label") || el.innerText?.slice(0, 60) || el.placeholder || el.tagName);
   window.__controls = () => [...(top() ?? document).querySelectorAll("button,[role=menuitem],[role=tab],[role=switch],a[href]")].filter(shown)
     .map((el) => { const card = el.closest("[data-settings-block]"); return { el, key: (card ? card.dataset.settingsBlock + " > " : "") + name(el) }; }).filter((c) => !/^$|> $/.test(c.key));
   window.__spot = (key) => { const c = window.__controls().find((c) => c.key === key); if (!c) return null; if (c.el.tagName === "A") c.el.addEventListener("click", (e) => e.preventDefault(), { once: true });
@@ -97,7 +98,7 @@ async function tab() {
     }
     await settle();
     // The list of bots can come a moment after the page does.
-    for (const step of path) { if (!await until(step, () => click(step), 3_000).catch(() => false)) return false; await settle(); }
+    for (const step of path) { if (!await until(step, () => click(step), 8_000).catch(() => false)) return false; await settle(); }
     return true;
   };
   const offer = await fetch(`${base}/api/auth/pairing`, { method: "POST", body: JSON.stringify({ scopes: ["admin", "client"] }), headers: { "content-type": "application/json", origin: base } }).then((r) => r.json());
@@ -131,17 +132,21 @@ try {
     for (;;) {
       const next = queue.shift();
       if (!next) { if (!busy) return; await wait(100); continue; }
-      const { path, fresh } = next; busy++;
+      // What a page that would not open again kept from being tried is tried later; what never works is counted, never dropped.
+      const { path, fresh, turn = 0 } = next; let left = next.left; busy++;
+      const later = (rest) => { if (!rest.length) return; if (turn < 4) queue.push({ path, fresh, left: rest, turn: turn + 1 }); else missed.push(...rest.map((key) => [...path, key].join(" › "))); };
       if (list) console.log(`${Math.round(performance.now() / 1000)} s  ${met.length} tried, ${queue.length} waiting  ${path.join(" › ") || "the first screen"}`);
       try {
-        if (!await page.open(path)) { if (next.again) missed.push(path.join(" › ")); else queue.push({ ...next, again: true }); continue; }
+        if (!await page.open(path)) { if (left) later(left); else if (turn < 2) queue.push({ ...next, turn: turn + 1 }); else missed.push(path.join(" › ")); continue; }
         await learn();
-        for (const key of claim(path, await page.keys(), fresh, await page.run("window.__place()"))) {
+        left ??= claim(path, await page.keys(), fresh, await page.run("window.__place()"));
+        while (left.length) {
+          const key = left.shift();
           // Signing out ends the visit; everything else happens on data made for this check.
           if (/^(Sign out|Close|Close settings)$/.test(key)) continue;
           let before = await page.keys();
           if (!before.includes(key)) {
-            if (!await page.open(path)) break;
+            if (!await page.open(path)) { later([key, ...left]); break; }
             // On a busy machine the last part of a page comes after it seemed settled.
             before = await until(key, async () => { const now = await page.keys(); return now.includes(key) && now; }, 5_000).catch(() => page.keys());
           }
@@ -153,7 +158,7 @@ try {
           if (fields.length) { dead.set([...path, key].join(" › "), fields); console.error(`KEY  ${[...path, key].join(" › ")}  →  ${fields.join(", ")}`); }
           const after = await page.keys(), added = after.filter((k) => !before.includes(k));
           if (added.length && path.length + 1 < DEPTH) queue.push({ path: [...path, key], fresh: added });
-          if (JSON.stringify(after) !== JSON.stringify(before) && !await page.open(path)) break;
+          if (JSON.stringify(after) !== JSON.stringify(before) && !await page.open(path)) { later(left); break; }
         }
       } finally { busy--; }
     }
@@ -174,4 +179,7 @@ for (const key of NEVER) if (!words[key]) { dead.set(key, []); console.error(`up
 if (unseen.length) console.error(`NOT REACHED  ${unseen.join(", ")}`);
 console.log(`asked by the page as it opens; what shows the answer must be hidden: ${alone.sort().join(" ") || "nothing"}`);
 console.log(`${met.length} controls tried, ${missed.length} gone before that, ${dead.size} lead to what is off`);
-process.exit(dead.size || unseen.length ? 1 : 0);
+// A few menus close by themselves. More than that means that this machine was too busy to look, which is no pass.
+const blind = missed.length > Math.max(10, met.length * 0.03);
+if (blind) console.error("TOO MUCH WAS NOT TRIED  run it again on a quieter machine");
+process.exit(dead.size || unseen.length || blind ? 1 : 0);
