@@ -77,7 +77,7 @@ export const OFF_AREAS: readonly OffArea[] = [
   },
   {
     id: "computers",
-    why: "One Environment is one computer: bots work on it with the shell, its browser and its Computer Use. Boat and other cloud computers wait for a decision of their own.",
+    why: "One Environment is one computer: bots work on it with the shell, its browser and its Computer Use. Cloud computers wait for a decision of their own.",
     tools: ["list_shared_computers", "shared_computer", "ask_for_computer", "select_computer", "reset_cloud_computer", "vm_exec",
       "join_meeting", "meeting_status", "post_in_meeting_chat", "leave_meeting", "post_meeting_notes"],
     routes: api("shared-computers", "desktop/shared-computer-control", "team-computers", "computers", "local-computer", "bots/*/computer", "bots/*/local-computer", "boat", "box",

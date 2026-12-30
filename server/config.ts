@@ -1,6 +1,5 @@
 // ~/.openmausbot/config.json, with env vars overriding its credentials.
-import { lazurioConfig } from "./lazurio/layer.ts";
-import { readFileSync, mkdirSync, existsSync, renameSync } from "node:fs";
+import { readFileSync, mkdirSync, existsSync, renameSync } from "node:fs"; import { lazurioConfig } from "./lazurio/layer.ts";
 import { dataHome, defaultDataDir } from "./data-dir.ts";
 import { signInFromEnv } from "./sign-in-env.ts";
 import { boatSignInUsed } from "./boat-sign-in-use.ts";
