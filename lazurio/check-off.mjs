@@ -21,6 +21,8 @@ writeFileSync(join(env.OMB_DATA_DIR, "config.json"), JSON.stringify({ instances:
 const server = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "--import", "./lazurio/log-hosts.mjs", "server/index.ts"], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
 let log = ""; server.stdout.on("data", (d) => { log += d; }); server.stderr.on("data", (d) => { log += d; });
 const base = `http://127.0.0.1:${port}`;
+// Each request on a connection of its own: the server closes an idle one, on a busy machine just as the next request takes it.
+const fetch = (url, init = {}) => globalThis.fetch(url, { ...init, headers: { ...init.headers, connection: "close" } });
 const failures = [];
 const expect = (ok, what) => { if (!ok) failures.push(what); };
 try {
@@ -87,13 +89,13 @@ try {
     expect(!servers.some((name) => /browser|computer|phone|composio|highlevel|email/i.test(name)), `a bot is given the servers ${servers}`);
     console.log(`a turn: ${turn.systemPrompt.length} characters of instructions, servers ${servers.join(", ")}`);
     if (!without) {
-      const { MAIN_BOT, OWN_WORK } = await import("../server/lazurio/prompt.ts");
+      const { HAND_OUT, MAIN_BOT, OWN_WORK } = await import("../server/lazurio/prompt.ts");
       expect(readFileSync(new URL("../server/chief-of-staff.ts", import.meta.url), "utf8").includes(OWN_WORK), "upstream reworded what a Chief does itself; look at OWN_WORK in server/lazurio/prompt.ts");
       rmSync(env.FAKE_CLAUDE_DUMP);
       await send(`/api/bots/${main[0].id}/messages`, { text: "Hello" });
       for (let i = 0; i < 80 && !existsSync(env.FAKE_CLAUDE_DUMP); i++) await new Promise((r) => setTimeout(r, 250));
       const told = existsSync(env.FAKE_CLAUDE_DUMP) ? JSON.parse(readFileSync(env.FAKE_CLAUDE_DUMP, "utf8")).systemPrompt : "";
-      expect(told.includes(MAIN_BOT) && !told.includes(OWN_WORK), "the main bot's turn does not carry its role, or tells it to do the bots' work");
+      expect(told.includes(MAIN_BOT) && told.includes(HAND_OUT) && !told.includes(OWN_WORK), "the main bot's turn does not carry its role, or tells it to do the bots' work");
     }
   }
 
