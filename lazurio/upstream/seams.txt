@@ -1,12 +1,14 @@
 # Every file of upstream that Lazurio changes, and why. lazurio/upstream/check-seams.sh fails on any other change.
 # At most this many changed lines each: a seam calls Lazurio's own code, it does not hold any.
 # A seam stands away from lists that upstream keeps changing, its import too: between other imports it would conflict.
+scripts/mcp-base-url.ts	4	a token and a tool's request go only to the server of this data folder (server/lazurio/own-server.ts)
 server/brand.ts	2	our name instead of a trademark (shared/lazurio/name.ts)
 server/cli-ports.ts	2	a command goes only to the server of its own data folder (server/lazurio/own-server.ts)
 server/cli-usage.ts	2	the help leaves out what is off (server/lazurio/cli.ts)
 server/config.ts	2	settings that may not be turned on here (server/lazurio/layer.ts)
 server/default-bot.ts	2	the main bot stands first (server/lazurio/layer.ts)
 server/drivers/agents-catalog.ts	2	bots are offered no tool that is off (server/lazurio/layer.ts)
+server/headless/connect.ts	2	a sign-in is made only on the server of this data folder (server/lazurio/own-server.ts)
 server/headless/main.ts	2	the help leaves out what is off (server/lazurio/cli.ts)
 server/index.ts	3	engines run on the Environment's sign-ins (server/lazurio/layer.ts)
 server/managed-policy.ts	2	upstream's own policy, held from the start (server/lazurio/layer.ts)

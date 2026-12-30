@@ -1,7 +1,7 @@
 import { allowedServerOrigin, EXAMPLE_ADDRESS } from "../electron/server-address.mjs";
 import { defaultDataDir } from "../server/data-dir.ts";
 import { tokenInEnv } from "../server/given-token.ts";
-import { readListenUrl } from "../server/listen-url.ts";
+import { readListenUrl } from "../server/listen-url.ts"; import { lazurioAnswered, lazurioCandidates } from "../server/lazurio/own-server.ts";
 
 /** A server's base URL: https anywhere, http only on loopback or a private network (LAN, Tailscale). */
 export function validateBaseUrl(url: string): string {
@@ -90,7 +90,7 @@ async function answersAsOpenMausBot(origin: string, signal?: AbortSignal): Promi
   try {
     const timeout = AbortSignal.timeout(Math.min(requestTimeoutMs(), 2_000));
     const response = await fetch(`${origin}/api/health`, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout, headers: { Accept: "application/json" } });
-    return response.ok && (await response.json() as { app?: unknown } | null)?.app === "openmausbot";
+    const health = await response.json() as { app?: unknown } | null; return response.ok && health?.app === "openmausbot" && lazurioAnswered(health, defaultDataDir());
   } catch (error) {
     // Caller cancellation must stay AbortError so processMcpMessage returns -32800, not TOKEN_LISTEN_FOREIGN.
     if (signal?.aborted) throw error;
@@ -100,13 +100,13 @@ async function answersAsOpenMausBot(origin: string, signal?: AbortSignal): Promi
 
 export async function probeBaseUrls(candidates: string[]): Promise<string> {
   const failures: string[] = [];
-  for (const unvalidated of candidates) {
+  for (const unvalidated of lazurioCandidates(candidates, defaultDataDir())) {
     const candidate = validateBaseUrl(unvalidated);
     try {
       const health = await fetchJson(`${candidate}/api/health`, {
         signal: AbortSignal.timeout(Math.min(requestTimeoutMs(), 2_000)),
       });
-      if (health?.app !== "openmausbot") {
+      if (health?.app !== "openmausbot" || !lazurioAnswered(health, defaultDataDir())) {
         failures.push(`${candidate} answered, but it was not OpenMausBot`);
         continue;
       }
