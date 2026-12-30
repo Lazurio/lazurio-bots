@@ -1,4 +1,5 @@
 // The seams: each function is called from exactly one line of an upstream file (lazurio/upstream/seams.txt).
+import { fileURLToPath } from "node:url";
 import type { AppConfig } from "../config.ts";
 import type { ManagedPolicy } from "../managed-policy.ts";
 import { PASS, type RouteHandler } from "../routes/pass.ts";
@@ -7,6 +8,8 @@ import { layerOn, OFF_TOOLS, routeOff } from "../../shared/lazurio/areas.ts";
 // Upstream reads switches and announcements from its repository and applies them to running servers, how conversations are
 // stored among them. What runs here changes only with a release we took. Its own variable turns the reading off.
 if (layerOn()) process.env.OMB_DISABLE_ANNOUNCEMENTS ??= "1";
+// What the main bot says first. Upstream reads an operator's own words from this file.
+if (layerOn()) process.env.OMB_WELCOME_FILE ??= fileURLToPath(new URL("./welcome.json", import.meta.url));
 
 /** Upstream's policy for a managed installation, held from the start: no computers or apps of its own. */
 export function lazurioPolicy(): ManagedPolicy | null {
@@ -33,6 +36,8 @@ export function lazurioConfig(config: AppConfig): AppConfig {
     ...config,
     features: { ...config.features, browser: false, sharedComputers: false, promotions: false, claudeUserMcp: true, claudeUserSkills: true, codexUserSkills: true },
     privacy: { ...config.privacy, offTheGrid: true },
+    // Upstream's first run signs an AI in and offers its cloud. The Environment has its sign-ins, so people start at the main bot.
+    onboarding: { ...config.onboarding, completedAt: config.onboarding?.completedAt || "2026-01-01T00:00:00.000Z", version: Math.max(1, config.onboarding?.version ?? 0) },
   };
 }
 
@@ -45,8 +50,8 @@ export function withoutOffTools<T extends { name: string }>(tools: T[]): T[] {
   return layerOn() ? tools.filter((tool) => !OFF_TOOLS.has(tool.name)) : tools;
 }
 
-/** The bots of an Environment are the ones its people make; upstream adds no helper that cannot be deleted. */
-export const lazurioWithoutHelper = (): boolean => layerOn();
+/** The main bot stands first and stays there, as the Chat Coordinator does among the chats. */
+export const lazurioMainBot = (): { pinned?: true } => layerOn() ? { pinned: true } : {};
 
 /** No phone hangs on an Environment: its bots get no tools for one. */
 export const lazurioWithoutPhone = (): boolean => layerOn();

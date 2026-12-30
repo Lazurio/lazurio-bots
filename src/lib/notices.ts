@@ -104,6 +104,7 @@ export const MUST_ACT: readonly NoticeId[] = [GROK_MOVE_NOTICE, PHONE_UPDATE_NOT
  * `closed`: that notice was closed in this page, so it doesn't come back however its facts read. The following cards follow
  * only once the launch's notice is gone, so two cards never share the corner. */
 export function nextNotice(facts: NoticeFacts, seen: (id: NoticeId) => boolean, launch: NoticeId | null = null, closed = false): NoticeId | null {
+  if (lazurioNoticeOff()) return null;
   const launchUp = launch !== null && !closed && !seen(launch) && facts[launch] !== false;
   let held = false;
   for (const id of NOTICES) {

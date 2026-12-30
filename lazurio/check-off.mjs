@@ -6,6 +6,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { OFF_AREAS, OFF_COMMANDS, OFF_OPTIONS } from "../shared/lazurio/areas.ts";
+import { mainBotName } from "../shared/lazurio/name.ts";
 import { LAYER } from "../shared/lazurio/on.ts";
 
 const without = !LAYER;
@@ -53,7 +54,19 @@ try {
   expect(/openmausbot serve/.test(help), "the help is empty");
   for (const word of [...[...OFF_COMMANDS].map((name) => `openmausbot ${name}`), ...OFF_OPTIONS]) expect(!new RegExp(`${word}(?![a-z-])`).test(help), `the help names ${word}`);
   const { bots } = await fetch(`${base}/api/bots`).then((r) => r.json());
-  expect(Array.isArray(bots) && bots.every((bot) => !bot.defaultBot), "upstream's helper was made");
+  const main = bots?.filter((bot) => bot.defaultBot) ?? [];
+  expect(main.length === 1 && main[0].chiefOfStaff && Boolean(main[0].pinned) === !without && main[0].name === mainBotName("MausBot"), `the main bot is ${JSON.stringify(main.map(({ name, chiefOfStaff }) => ({ name, chiefOfStaff })))}`);
+  const gone = await fetch(`${base}/api/bots/${main[0]?.id}`, { method: "DELETE", headers: { origin: base } });
+  expect(gone.status === 409, `the main bot can be deleted (${gone.status})`);
+
+  if (!without) {
+    // Upstream may reword its helper; the main bot must still be told its role here and nothing of upstream's.
+    const [{ botPersona }, { lazurioPrompt, MAIN_BOT }] = await Promise.all([import("../server/system-prompt.ts"), import("../server/lazurio/prompt.ts")]);
+    const { text } = lazurioPrompt([{ id: "persona", label: "Identity", text: botPersona({ name: mainBotName("MausBot"), defaultBot: {} }) }], "probe").find((part) => part.id === "persona");
+    expect(text.includes(MAIN_BOT) && !/MausBot|\bapps\b/.test(text), `the main bot is told: ${text}`);
+    const first = await fetch(`${base}/api/threads/${main[0]?.threadId}/messages`).then((r) => r.text());
+    expect(first.includes("the main bot of this Environment") && !first.includes("MausBot"), `the main bot introduces itself: ${first.slice(0, 600)}`);
+  }
 
   // One turn of a real bot on upstream's fake engine, which writes down what it was given.
   const send = (path, body) => fetch(base + path, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json", origin: base } }).then((r) => r.json());

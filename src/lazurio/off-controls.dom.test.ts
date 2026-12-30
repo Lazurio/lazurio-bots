@@ -1,14 +1,24 @@
 // @vitest-environment happy-dom
 import { expect, it } from "vitest";
 import en from "@/locales/en.json";
-import { OFF_AREAS, OFF_BLOCKS } from "../../shared/lazurio/areas";
-import { hideOffControls, OFF_CONTROLS, offParts } from "./off-controls";
+import { OFF_AREAS, OFF_BLOCKS, OFF_STEPS } from "../../shared/lazurio/areas";
+import { hideOffControls, OFF_CONTROLS, offParts, PUT_AWAY } from "./off-controls";
 
 const sources = import.meta.glob("../components/**/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 const index = import.meta.glob("../components/settings/settings-index.ts", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
 it("knows every label it hides", () => {
   for (const [key] of OFF_CONTROLS) expect((en as Record<string, string>)[key], key).toBeTruthy();
+});
+
+it("knows every offer of the main bot it hides", () => {
+  const offers = Object.values(import.meta.glob("../lib/default-bot.ts", { query: "?raw", import: "default", eager: true }) as Record<string, string>).join("");
+  for (const id of OFF_STEPS) expect(offers, id).toContain(`"${id}" as const`);
+});
+
+it("knows every way to put the main bot away", () => {
+  const text = Object.values(sources).join("\n");
+  for (const selector of PUT_AWAY) for (const [, mark] of selector.matchAll(/\[(data-(?!setting-row)[^\]]+)\]/g)) expect(text, mark).toContain(mark);
 });
 
 it("hides a control by its label and leaves what a person named alike", () => {
