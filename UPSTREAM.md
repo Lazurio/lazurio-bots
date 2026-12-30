@@ -13,9 +13,10 @@ The branch `upstream` holds one commit per release we took: the release's own tr
 - At least one a week, the newest stable one (`vX.Y.Z`). Sooner when it fixes a security or data problem, brings something our
   bots need, or its owner asks for it.
 - A release we skip is contained in the next one we take.
-- Within three hours of its publication, a chosen release runs in our own Organizations and is ready for customers. From the
-  start of the takeover to merged and checked code it is two hours at most. Customers get it on Saturday, or at once when the
-  owner says so for that version.
+- The aim is about three hours from the publication of a chosen release until it is in our code, runs in our own Organizations
+  and is ready for customers. Customers get it on Saturday, or at once when the owner says so for that version.
+- Building the layer and adding features of our own may take longer and do not count. What keeps a takeover short is how our
+  changes are built: in folders of our own, with short seams in upstream's files, so that a new release never asks for a rework.
 
 ## How
 
