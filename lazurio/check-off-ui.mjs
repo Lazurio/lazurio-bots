@@ -38,10 +38,10 @@ const inPage = `(() => {
   // Every load starts from the same first screen: a click that hid the sidebar must not decide what is found after it.
   try { localStorage.clear(); localStorage.setItem("omb-advanced-mode", "${mode}"); } catch {}
   // Nothing is written: a click that pauses, renames or deletes would change what the other tabs find. Its address is still noted.
-  window.__asked = []; const real = window.fetch;
+  window.__asked = []; window.__ever = []; const real = window.fetch;
   window.fetch = function (input, init) {
     const path = new URL(typeof input === "string" ? input : input.url ?? String(input), location.href).pathname, method = (init?.method ?? input.method ?? "GET").toUpperCase();
-    window.__asked.push(path);
+    window.__asked.push(path); window.__ever.push(path);
     if (method !== "GET" && method !== "HEAD" && path.startsWith("/api/") && !path.startsWith("/api/auth/")) return Promise.resolve(new Response('{"error":"not during this check"}', { status: 503, headers: { "content-type": "application/json" } }));
     return real.apply(this, arguments);
   };
@@ -59,7 +59,7 @@ const inPage = `(() => {
   window.__controls = () => [...(top() ?? document).querySelectorAll("button,[role=menuitem],[role=tab],[role=switch],a[href]")].filter(shown)
     .map((el) => { const card = el.closest("[data-settings-block]"); return { el, key: (card ? card.dataset.settingsBlock + " > " : "") + name(el) }; }).filter((c) => !/^$|> $/.test(c.key));
   window.__spot = (key) => { const c = window.__controls().find((c) => c.key === key); if (!c) return null; if (c.el.tagName === "A") c.el.addEventListener("click", (e) => e.preventDefault(), { once: true });
-    c.el.scrollIntoView({ block: "nearest", inline: "nearest" }); const r = c.el.getBoundingClientRect(); window.__asked.length = 0; return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
+    c.el.scrollIntoView({ block: "nearest", inline: "nearest" }); const r = c.el.getBoundingClientRect(); window.__asked.length = 0; window.__earlier = [...window.__ever]; return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
 })()`;
 
 const connect = async (address) => { const socket = new WebSocket(address); await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail; }); return socket; };
@@ -156,7 +156,16 @@ try {
           }
           if (!await page.click(key)) { missed.push([...path, key].join(" › ")); continue; }
           await page.settle();
-          const off = [...new Set((await page.run("window.__asked") ?? []).filter((asked) => routeOff(asked) && !byItself.has(asked)))];
+          const leads = async () => [...new Set((await page.run("window.__asked") ?? []).filter((asked) => routeOff(asked) && !byItself.has(asked)))];
+          let off = await leads();
+          // What a page asks once by itself can come as late as a click. Then the click is made again on a page that has already asked it.
+          const late = off.filter((asked) => alone.includes(asked)), earlier = late.length ? await page.run("window.__earlier") ?? [] : [];
+          if (late.some((asked) => !earlier.includes(asked))) {
+            if (!await page.open(path)) { later([key, ...left]); break; }
+            await until("the page's own request", async () => { const ever = await page.run("window.__ever") ?? []; return late.every((asked) => ever.includes(asked)); }, 30_000).catch(() => undefined);
+            if (!await page.click(key)) { later([key, ...left]); break; }
+            await page.settle(); off = await leads();
+          }
           if (off.length) { dead.set([...path, key].join(" › "), off); console.error(`DEAD  ${[...path, key].join(" › ")}  →  ${off.join(" ")}`); }
           const fields = await page.run("window.__fields()") ?? [];
           if (fields.length) { dead.set([...path, key].join(" › "), fields); console.error(`KEY  ${[...path, key].join(" › ")}  →  ${fields.join(", ")}`); }
