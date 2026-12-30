@@ -4,14 +4,17 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { probeBaseUrls, resolveBaseUrl } from "../../scripts/mcp-base-url.ts";
 import { atRunningServer } from "../cli-ports.ts";
 import { listenUrlPath } from "../listen-url.ts";
 import { lazurioConnect } from "./own-server.ts";
 
 const mine = process.pid, OTHER = process.pid + 1, ENDED = 2 ** 30;
 let dataDir = ""; const undo: Array<() => unknown> = [];
-beforeEach(() => { dataDir = mkdtempSync(join(tmpdir(), "lazurio-own-server-")); vi.stubEnv("OMB_DATA_DIR", dataDir); });
+beforeEach(() => { dataDir = mkdtempSync(join(tmpdir(), "lazurio-own-server-")); vi.stubEnv("OMB_DATA_DIR", dataDir);
+  for (const name of ["OPENMAUSBOT_URL", "OMB_PORT", "OPENMAUSBOT_TOKEN"]) vi.stubEnv(name, "");
+});
+/** The tool server reads which server was named when it loads. */
+const toolServer = async (env: Record<string, string> = {}) => { for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value); vi.resetModules(); return import("../../scripts/mcp-base-url.ts"); };
 afterEach(async () => { vi.unstubAllEnvs(); for (const step of undo.splice(0)) await step(); rmSync(dataDir, { recursive: true, force: true }); });
 
 /** A server that says it is OpenMausBot with this pid, and writes down everything it is asked. */
@@ -58,17 +61,39 @@ test("with nobody there the command says so itself, and a named server is taken 
   expect(await atRunningServer(named)).toBe(named);
 });
 
-test("the tool server and the other commands ask only the recorded server, and a token goes nowhere else", async () => {
-  const own = await server(mine), other = await server(OTHER);
+test("the tool server and the other commands ask only the recorded server", async () => {
+  const own = await server(mine), other = await server(OTHER), { probeBaseUrls } = await toolServer();
   await expect(probeBaseUrls([other.url])).rejects.toThrow("Could not find");
   expect(other.asked).toEqual([]);
   record(own.port, mine);
   expect(await probeBaseUrls([other.url])).toBe(own.url);
+});
+
+test("another server on the recorded port never sees the token, however it is looked for", async () => {
+  const other = await server(OTHER), { probeBaseUrls, resolveBaseUrl, request } = await toolServer({ OPENMAUSBOT_TOKEN: "secret" });
   record(other.port, mine);
-  await expect(probeBaseUrls([own.url])).rejects.toThrow("Could not find");
-  vi.stubEnv("OPENMAUSBOT_TOKEN", "secret");
+  await expect(probeBaseUrls([other.url])).rejects.toThrow("Could not find");
   await expect(resolveBaseUrl(dataDir)).rejects.toThrow();
-  expect(other.asked.join()).not.toContain("secret");
+  await expect(request("/api/bots")).rejects.toThrow();
+  expect(other.asked.length).toBeGreaterThan(0);
+  expect(other.asked.every((line) => line === "/api/health")).toBe(true);
+});
+
+test("the recorded server gets the request with its token", async () => {
+  const own = await server(mine), { request } = await toolServer({ OPENMAUSBOT_TOKEN: "secret" });
+  record(own.port, mine);
+  await request("/api/bots");
+  expect(own.asked.at(-1)).toBe("/api/bots Bearer secret");
+});
+
+test.each(["OPENMAUSBOT_URL", "OMB_PORT"])("a server named by %s is the one asked, whatever is recorded", async (name) => {
+  const own = await server(mine), named = await server(OTHER);
+  record(own.port, mine);
+  const { request, resolveBaseUrl } = await toolServer({ [name]: name === "OMB_PORT" ? String(named.port) : named.url, OPENMAUSBOT_TOKEN: "secret" });
+  expect(await resolveBaseUrl(dataDir)).toBe(named.url);
+  await request("/api/bots");
+  expect(named.asked.at(-1)).toBe("/api/bots Bearer secret");
+  expect(own.asked).toEqual([]);
 });
 
 test("connect makes a sign-in only on the recorded server", async () => {

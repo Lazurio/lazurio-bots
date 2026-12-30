@@ -100,13 +100,13 @@ async function answersAsOpenMausBot(origin: string, signal?: AbortSignal): Promi
 
 export async function probeBaseUrls(candidates: string[]): Promise<string> {
   const failures: string[] = [];
-  for (const unvalidated of lazurioCandidates(candidates, defaultDataDir())) {
+  for (const unvalidated of configuredUrl ? candidates : await lazurioCandidates(candidates, defaultDataDir())) {
     const candidate = validateBaseUrl(unvalidated);
     try {
       const health = await fetchJson(`${candidate}/api/health`, {
         signal: AbortSignal.timeout(Math.min(requestTimeoutMs(), 2_000)),
       });
-      if (health?.app !== "openmausbot" || !lazurioAnswered(health, defaultDataDir())) {
+      if (health?.app !== "openmausbot") {
         failures.push(`${candidate} answered, but it was not OpenMausBot`);
         continue;
       }
