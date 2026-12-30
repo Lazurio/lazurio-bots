@@ -53,11 +53,15 @@ export function withoutOffTools<T extends { name: string }>(tools: T[]): T[] {
 /** The main bot stands first and stays there, as the Chat Coordinator does among the chats. */
 export const lazurioMainBot = (): { pinned?: true } => layerOn() ? { pinned: true } : {};
 
-/** Upstream shows a Chief only the threads bots opened; what a person gave a bot it never sees. The main bot is asked what
- * the bots are working on, so it sees the title and state of what waits for a person or moved in the last day. */
-export const lazurioMainSees = (from: { defaultBot?: unknown }, task: { archivedAt?: number; closedBy?: unknown; activity?: string; createdAt: number; updatedAt?: number }): boolean =>
-  layerOn() && Boolean(from.defaultBot) && task.archivedAt === undefined && !task.closedBy
-  && (task.activity === "waiting-on-you" || (task.updatedAt ?? task.createdAt) > Date.now() - 86_400_000);
+/** Upstream shows a Chief the threads bots opened on bots it manages, never what a person gave a bot nor a routine's run. The
+ * main bot is asked what the bots are working on, so it sees the title and state of everything that waits for a person or
+ * moved in the last day, whoever started it. The answer is its place in the list, newest first: what waits stands ahead, so a
+ * day of routine runs does not push an old question to a later page. Undefined leaves the thread to upstream's own rule. */
+export function lazurioMainSees(from: { defaultBot?: unknown }, task: { archivedAt?: number; closedBy?: unknown; activity?: string; createdAt: number; updatedAt?: number }, now = Date.now()): number | undefined {
+  if (!layerOn() || !from.defaultBot || task.archivedAt !== undefined || task.closedBy) return undefined;
+  const moved = task.updatedAt ?? task.createdAt;
+  return task.activity === "waiting-on-you" ? now + moved / 1e6 : moved > now - 86_400_000 ? moved : undefined;
+}
 
 /** No phone hangs on an Environment: its bots get no tools for one. */
 export const lazurioWithoutPhone = (): boolean => layerOn();
