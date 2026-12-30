@@ -26,11 +26,18 @@ export async function lazurioOwnServer<T extends { port: number; portChosen?: bo
   return options;
 }
 
-/** Which addresses may be asked for a server nobody named: only the recorded one. */
-export function lazurioCandidates(candidates: string[], dataDir: string): string[] {
-  if (!layerOn()) return candidates;
+/** The recorded server's address once it has said that it is the one. Asked with no sign-in: what took its port must not get one. */
+async function ownAddress(dataDir: string): Promise<string | null> {
   const own = recordedServer(dataDir);
-  return own ? [own.url] : [];
+  const health = own && await fetch(`${own.url}/api/health`, { signal: AbortSignal.timeout(2_000), redirect: "error" }).then((r) => r.json() as Promise<{ app?: unknown; pid?: unknown }>).catch(() => null);
+  return own && health?.app === "openmausbot" && health.pid === own.pid ? own.url : null;
+}
+
+/** Which addresses may be asked for a server nobody named: only that one, and a request there may carry the sign-in. */
+export async function lazurioCandidates(candidates: string[], dataDir: string): Promise<string[]> {
+  if (!layerOn()) return candidates;
+  const own = await ownAddress(dataDir);
+  return own ? [own] : [];
 }
 
 /** Whether what answered there is the recorded server. */
@@ -38,11 +45,10 @@ export function lazurioAnswered(health: { app?: unknown; pid?: unknown } | null,
   return !layerOn() || (typeof health?.pid === "number" && health.pid === recordedServer(dataDir)?.pid);
 }
 
-/** `connect` with no server named makes a sign-in: only on the recorded one. */
+/** `connect` with no server named makes a sign-in: only on that one. */
 export async function lazurioConnect<T extends { positionals: string[] }>(ctx: T): Promise<T> {
   if (!layerOn()) return ctx;
-  const dataDir = defaultDataDir(), own = recordedServer(dataDir);
-  const health = own && await fetch(`${own.url}/api/health`, { signal: AbortSignal.timeout(2_000) }).then((r) => r.json() as Promise<{ pid?: unknown }>).catch(() => null);
-  if (!own || health?.pid !== own.pid) throw new Error(`No server with its data in ${dataDir} is running. Start it, or name one with --port.`);
-  return { ...ctx, positionals: [own.url] };
+  const dataDir = defaultDataDir(), own = await ownAddress(dataDir);
+  if (!own) throw new Error(`No server with its data in ${dataDir} is running. Start it, or name one with --port.`);
+  return { ...ctx, positionals: [own] };
 }
