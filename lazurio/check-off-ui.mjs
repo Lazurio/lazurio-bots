@@ -105,9 +105,13 @@ async function tab() {
     for (const step of path) { if (!await until(step, () => click(step), 8_000).catch(() => false)) return false; await settle(); }
     return true;
   };
-  const offer = await fetch(`${base}/api/auth/pairing`, { method: "POST", body: JSON.stringify({ scopes: ["admin", "client"] }), headers: { "content-type": "application/json", origin: base } }).then((r) => r.json());
-  await send("Page.navigate", { url: `${base}/pair#code=${offer.code ?? offer.pairing?.code}` });
-  await until("the pairing page", () => click("Connect")); await until("the paired page", () => run("location.pathname === '/' && window.__controls?.().length > 3"), 15_000).catch(() => open([]));
+  // A busy machine can miss the page that signs the tab in; it is asked for again with a code of its own.
+  for (let turn = 1; ; turn++) try {
+    const offer = await fetch(`${base}/api/auth/pairing`, { method: "POST", body: JSON.stringify({ scopes: ["admin", "client"] }), headers: { "content-type": "application/json", origin: base } }).then((r) => r.json());
+    await send("Page.navigate", { url: `${base}/pair#code=${offer.code ?? offer.pairing?.code}` });
+    await until("the pairing page", () => click("Connect")); await until("the paired page", () => run("location.pathname === '/' && window.__controls?.().length > 3"), 15_000).catch(() => open([]));
+    break;
+  } catch (error) { if (turn === 4) throw error; }
   return { run, keys, settle, open, click };
 }
 
