@@ -12,6 +12,9 @@ export const OWN_WORDS: Readonly<Record<string, string>> = {
   "noEngines.intro": `Bots use the sign-ins of this Environment. Sign in to Claude or Codex in ${SIGN_INS}, then check again.`,
 };
 
+/** The shape that stands in for upstream's arrow (no-arrow.ts) is called what it is, in the person's language. */
+export const lazurioKey = <Key extends string>(key: Key): Key => layerOn() && key === "mascot.body.cursor" ? "mascot.body.squircle" as Key : key;
+
 /** Upstream's name is its trademark; ours stands wherever its texts name the product, in every language. */
 export function lazurioWords(text: string, key?: string): string {
   if (!layerOn()) return text;

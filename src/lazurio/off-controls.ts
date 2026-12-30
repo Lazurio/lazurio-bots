@@ -1,6 +1,7 @@
 // The few buttons that would open what is off. Their addresses refuse anyway (shared/lazurio/areas.ts); here they are taken
 // out of sight. They are found by the key of their label, so upstream's components stay untouched and any language works.
 // off-controls.test.ts fails when a key leaves upstream's texts, so a renamed button does not come back unseen.
+import "./no-arrow";
 import { layerOn, OFF_BLOCKS, OFF_STEPS } from "../../shared/lazurio/areas";
 import { subscribeLocale, t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";

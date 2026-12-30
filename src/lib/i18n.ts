@@ -1,4 +1,4 @@
-import { productName } from "@/lib/brand"; import { lazurioWords } from "../lazurio/words";
+import { productName } from "@/lib/brand"; import { lazurioKey, lazurioWords } from "../lazurio/words";
 import { en, loadLocalePack, localeChoices, localePacks, locales, type LocaleKey, type LocalePack } from "@/locales";
 
 export function resolveLocale(tag: string | undefined, available: ReadonlySet<string>): string {
@@ -106,7 +106,7 @@ export function activePackComplete(): boolean {
 /** `{app}` is the product's name as a person reads it (productName) unless `params` names it. A key neither the
  * active pack nor English carries shows itself: a dynamic call site must not unmount the view it renders. */
 export function t(key: LocaleKey, params?: Record<string, string | number>): string {
-  const template = lazurioWords(activePack[key] ?? en[key] ?? key, key);
+  key = lazurioKey(key); const template = lazurioWords(activePack[key] ?? en[key] ?? key, key);
   if (!params && !template.includes("{app}")) return template;
   return template.replace(/\{(\w+)\}/g, (match, name: string) =>
     params && name in params ? String(params[name]) : name === "app" ? productName() : match,
