@@ -169,7 +169,7 @@ const words = JSON.parse(readFileSync(join(root, "src/locales/en.json"), "utf8")
 const unseen = ["sidebar.menu.settings", "settings.group.ai", "settings.page.features", "settings.page.importExport", "settings.section.appearance", "sidebar.nav.automations"]
   .map((key) => words[key]).filter((word) => !met.some((path) => path.endsWith(word)));
 // Some controls do harm without asking an address first. None of them may have been in sight.
-const NEVER = ["automations.editor.app.cloud", "routines.runsOn.boat", "automations.newBox.whenAppEvent", "automations.recipes.open", "people.invite", "settings.simple.people.invite", "settings.simple.ai.setUp", "call.live.callWith", "chat.speak.read"];
+const NEVER = ["model.addApiKeys", "botIdentity.ai.openImageSettings", "automations.editor.app.cloud", "routines.runsOn.boat", "automations.newBox.whenAppEvent", "automations.recipes.open", "people.invite", "settings.simple.people.invite", "settings.simple.ai.setUp", "call.live.callWith", "chat.speak.read"];
 for (const key of NEVER) if (!words[key]) { dead.set(key, []); console.error(`upstream has no text ${key} any more; look at NEVER in this file`); } else for (const path of met) if (new RegExp(`(?:^| › |> )${words[key].replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\w+\}/g, ".+")}$`).test(path)) { dead.set(path, [key]); console.error(`IN SIGHT  ${path}`); }
 if (unseen.length) console.error(`NOT REACHED  ${unseen.join(", ")}`);
 console.log(`asked by the page as it opens; what shows the answer must be hidden: ${alone.sort().join(" ") || "nothing"}`);

@@ -23,6 +23,8 @@ export const OFF_CONTROLS: ReadonlyArray<readonly [LocaleKey, "button" | "[role=
   ["engineSetup.serverUpdate", "button"],
   ["engineSetup.engineBrowser.start", "button"],
   ["engineSetup.chatgpt.start", "button"],
+  ["model.addApiKeys", "button, [role=menuitem]"],
+  ["botPanel.avatar.tabGenerate", "button"],
   ["automations.newBox.whenAppEvent", "[role=radio]"],
   ["automations.recipes.open", "button"],
   ["call.live.callWith", "button"],

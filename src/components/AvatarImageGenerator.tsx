@@ -8,6 +8,7 @@ const INPUT_CLASS = "w-full min-w-0 rounded-lg border border-hairline/40 bg-inse
 const GEMINI_KEY_URL = "https://aistudio.google.com/apikey";
 const PROVIDER_LABEL = { openai: "OpenAI", xai: "Grok (xAI)", gemini: "Gemini", openrouter: "OpenRouter", modelgo: "ModelGo", higgsfield: "Higgsfield", custom: "Custom" } as const;
 
+import { layerOn } from "../../shared/lazurio/areas";
 export function AvatarImageGenerator({
   botLabel,
   disabled,
@@ -26,7 +27,7 @@ export function AvatarImageGenerator({
   const ready = imageGen?.ready ?? imageGen?.configured === true;
   const primary = imageGen?.primary ?? (imageGen?.provider ? { provider: imageGen.provider, configured: imageGen.configured } : null);
   const inUse = primary?.configured ? primary.provider : imageGen?.fallback?.configured ? imageGen.fallback.provider : null;
-  const usable = ready ? inUse : null;
+  const usable = ready ? inUse : null; if (layerOn() && !usable) return null;
 
   return (
     <div className="mt-5 border-t border-hairline/40 pt-4">
