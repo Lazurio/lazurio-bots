@@ -31,6 +31,7 @@ jobs:
       # The runner has Chrome. Clicks through the interface just built.
       - run: node --experimental-strip-types lazurio/check-off-ui.mjs dist
       - run: node --experimental-strip-types lazurio/check-off-ui.mjs dist --phone
+      - run: node --experimental-strip-types lazurio/check-off-ui.mjs dist --advanced
   # Upstream's whole suite takes about 300 runner minutes, so no push starts it. Once per taken release, on its final head:
   #   gh workflow run lazurio-ci.yml --ref take-v<version>
   upstream-suite:

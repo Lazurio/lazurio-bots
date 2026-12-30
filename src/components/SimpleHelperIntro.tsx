@@ -20,7 +20,7 @@ import { engineReady } from "./EngineLibrary";
 import { WelcomeJobs } from "./WelcomeJobs";
 import { IntroChips } from "./HelperSetup";
 import { usePrefersReducedMotion } from "./mascot-clock";
-import { preloadConnectedApps } from "@/lib/connected-apps";
+import { preloadConnectedApps } from "@/lib/connected-apps"; import { lazurioNoticeOff } from "../lazurio/words";
 
 /** How long after the part before each part arrives, when a first run has just landed here: the three lines, the typing
  * row, the follow-up and its chips. With no AI there is no typing row, and the follow-up comes `noAi` after the last line. */
@@ -69,6 +69,7 @@ function useLookAround(deep: boolean): Look {
   const [found, setFound] = useState<Look>({ apps: null, settled: false });
   useEffect(() => {
     let active = true;
+    if (lazurioNoticeOff()) return setFound({ apps: [], settled: true });
     const apps = Promise.all([preloadConnectedApps(), loadAppCards()])
       .then(([inventory, cards]) => Object.entries(inventory.services).filter(([, status]) => status.connected)
         .map(([slug]) => cards.get(slug)?.label ?? slug))

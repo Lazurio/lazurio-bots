@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { writeFileAtomic } from "./atomic.ts";
 import { DEFAULT_BOT_COLOR, DEFAULT_BOT_NAME, defaultBotPerson } from "../shared/default-bot.ts";
 import { takeImportName } from "../shared/import-name.ts";
-import type { BotRecord, Message, Store } from "./store.ts"; import { lazurioWithoutHelper } from "./lazurio/layer.ts";
+import type { BotRecord, Message, Store } from "./store.ts"; import { lazurioMainBot } from "./lazurio/layer.ts";
 
 export type DefaultBotStore = Pick<Store, "bots" | "botsUnreadable" | "bot" | "createBot" | "patchBot" | "appendMessage" | "messagesFor" | "createTask" | "setChiefOfStaff">;
 
@@ -103,7 +103,7 @@ export function createDefaultBot(store: DefaultBotStore, options: { person?: str
     name: takeImportName(DEFAULT_BOT_NAME, taken),
     color: DEFAULT_BOT_COLOR,
     ...(person ? { visibility: { people: [person] } } : {}),
-  }, { seedMessages: false, settle: (made) => { made.defaultBot = mark; }, beforeShown: (made) => options.opened?.(made) });
+  }, { seedMessages: false, settle: (made) => { made.defaultBot = mark; Object.assign(made, lazurioMainBot()); }, beforeShown: (made) => options.opened?.(made) });
   options.chief?.(bot.id);
   store.appendMessage(bot.threadId, options.intro?.(bot) ?? helperIntroMessage(bot, options.team));
   return bot;
@@ -115,7 +115,7 @@ export function createDefaultBot(store: DefaultBotStore, options: { person?: str
  * Chief keeps it. */
 /** `opened`: a new one, before anyone is told of it, so its person's main chat is theirs from its first frame. */
 export function ensureDefaultBot(store: DefaultBotStore, options: { dataDir: string; person?: string; team?: string | null; opened?: (bot: BotRecord) => void }): BotRecord | null {
-  if (store.botsUnreadable || lazurioWithoutHelper()) return null; // an unreadable roster is not an empty one: no MausBot is made over it
+  if (store.botsUnreadable) return null; // an unreadable roster is not an empty one: no MausBot is made over it
   const person = options.person?.trim().toLowerCase() ?? "";
   const marked = store.bots.filter((bot) => bot.defaultBot && defaultBotPerson(bot) === person)
     .sort((a, b) => a.createdAt - b.createdAt);
