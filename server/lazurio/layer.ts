@@ -50,5 +50,11 @@ export function withoutOffTools<T extends { name: string }>(tools: T[]): T[] {
 /** The main bot stands first and stays there, as the Chat Coordinator does among the chats. */
 export const lazurioMainBot = (): { pinned?: true } => layerOn() ? { pinned: true } : {};
 
+/** Upstream shows a Chief only the threads bots opened; what a person gave a bot it never sees. The main bot is asked what
+ * the bots are working on, so it sees the title and state of what waits for a person or moved in the last day. */
+export const lazurioMainSees = (from: { defaultBot?: unknown }, task: { archivedAt?: number; closedBy?: unknown; activity?: string; createdAt: number; updatedAt?: number }): boolean =>
+  layerOn() && Boolean(from.defaultBot) && task.archivedAt === undefined && !task.closedBy
+  && (task.activity === "waiting-on-you" || (task.updatedAt ?? task.createdAt) > Date.now() - 86_400_000);
+
 /** No phone hangs on an Environment: its bots get no tools for one. */
 export const lazurioWithoutPhone = (): boolean => layerOn();

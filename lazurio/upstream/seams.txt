@@ -10,6 +10,7 @@ server/headless/main.ts	2	the help leaves out what is off (server/lazurio/cli.ts
 server/managed-policy.ts	2	upstream's own policy, held from the start (server/lazurio/layer.ts)
 server/openmausbot.ts	2	a command that is off is refused (server/lazurio/cli.ts)
 server/phone-screen/flag.ts	2	bots get no tools for a phone on USB (server/lazurio/layer.ts)
+server/routes/internal-threads.ts	3	the main bot sees what every bot works on (server/lazurio/layer.ts)
 server/routes/table.ts	2	an address that is off answers lazurio_off (server/lazurio/layer.ts)
 server/system-prompt.ts	2	a bot is told about this Environment, not about what is off (server/lazurio/prompt.ts)
 shared/default-bot.ts	1	the main bot is the Coordinator (shared/lazurio/name.ts)
