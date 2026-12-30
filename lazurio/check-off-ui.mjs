@@ -1,5 +1,5 @@
 // Clicks through the running interface and fails when something in sight leads to what is switched off.
-// Usage: CHROME=<chrome> node --experimental-strip-types lazurio/check-off-ui.mjs [folder of the built interface, dist by default] [--phone] [--advanced]
+// Usage: CHROME=<chrome> node --experimental-strip-types lazurio/check-off-ui.mjs [folder of the built interface, dist by default] [--phone] [--advanced] [--quick]
 // Simple mode is what people get; upstream keeps an Advanced one in Settings, which must not lead anywhere either.
 // A control is dead when its click asks an address of shared/lazurio/areas.ts. The list of controls it met goes to stdout with --list.
 import { spawn } from "node:child_process";
@@ -17,6 +17,8 @@ if (!existsSync(join(dist, "index.html"))) throw new Error(`no built interface i
 const chrome = process.env.CHROME ?? "google-chrome";
 // A phone has menus of its own.
 const phone = process.argv.includes("--phone");
+// Every push goes as deep as a page of Settings; a taken release goes all the way (lazurio-ci.yml).
+const quick = process.argv.includes("--quick");
 const mode = process.argv.includes("--advanced") ? "1" : "0";
 const home = mkdtempSync(join(tmpdir(), "lazurio-bots-ui-"));
 const freePort = () => new Promise((done) => { const s = createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => done(port)); }); });
@@ -111,7 +113,7 @@ try {
   // From the first screen into every menu, page and dialog; the same control in the same place is tried once.
   // A click is followed only into what it newly brought into sight, so the menus around a page are not tried again on every page.
   const queue = [{ path: [], fresh: null }]; let busy = 0;
-  const DEPTH = 5;
+  const DEPTH = quick ? 3 : 5;
   // Bots made on the way have names of their own; a control of one is the control of all, and so with the models on offer.
   let names = []; const learn = async () => { const { bots = [] } = await fetch(`${base}/api/bots`).then((r) => r.json()).catch(() => ({})); names = bots.map((bot) => bot.name).sort((a, b) => b.length - a.length); };
   const plain = (key) => names.reduce((text, name) => text.replaceAll(name, "•"), key).replace(/(Claude )?(Fable|Opus|Sonnet|Haiku) [\d.]+/g, "a model").replace(/\d+/g, "#").replace(/^Add .+, .+/, "Add a template");

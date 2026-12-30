@@ -11,7 +11,8 @@ git diff --quiet -- "$switch" || { echo "suite: $switch is changed already" >&2;
 trap 'git checkout -q -- "$switch"; rm -rf "$reports"' EXIT
 sed -i 's/^export const LAYER = true;$/export const LAYER = false;/' "$switch"
 grep -q "LAYER = false" "$switch" || { echo "suite: the switch in $switch was not found" >&2; exit 2; }
-run() { npx vitest run "${@:2}" --reporter=default --reporter=json --outputFile.json="$reports/$1.json" || true; }
+# Our own tests expect the layer on; lazurio-ci.yml runs them.
+run() { npx vitest run "${@:2}" --exclude "**/lazurio/**" --exclude "**/lazurio-pages.test.ts" --reporter=default --reporter=json --outputFile.json="$reports/$1.json" || true; }
 case ${1:?a shard such as 1/8, all/8, or test files} in
   all/[0-9]*) shards=${1#all/}; for n in $(seq "$shards"); do run "$n" --shard="$n/$shards" & done; wait ;;
   [0-9]*/[0-9]*) shards=1; run 1 --shard="$1" ;;
