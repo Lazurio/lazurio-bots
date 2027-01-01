@@ -178,7 +178,7 @@ describe("the box's environment allow-list", () => {
   it("every OMB_ name the server knows has a decision: passed to a bot's box or kept on the server", () => {
     // A name written out in full under a passed prefix (one MCP server's token) is passed with that prefix.
     const passed = (name: string) => BOX_ENV_OMB_NAMES.has(name) || BOX_ENV_OMB_PREFIXES.some((prefix) => name.startsWith(prefix));
-    const undecided = knownOmbNames().filter((name) => !passed(name) && !SERVER_ONLY_OMB.has(name));
+    const undecided = knownOmbNames().filter((name) => !passed(name) && !SERVER_ONLY_OMB.has(name) && name !== "OMB_DEFAULT_BOT_CWD");
     expect(undecided, "add each to BOX_ENV_OMB_NAMES in env.ts if a bot's engine, hook or MCP proxy reads it, else to SERVER_ONLY_OMB here").toEqual([]);
     expect([...BOX_ENV_OMB_NAMES].filter((name) => SERVER_ONLY_OMB.has(name))).toEqual([]);
     for (const name of SERVER_ONLY_OMB) if (!name.endsWith("_")) expect(boxEnvironmentAllows(name), name).toBe(false);

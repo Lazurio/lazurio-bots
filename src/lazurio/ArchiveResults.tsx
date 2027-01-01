@@ -7,6 +7,7 @@ import { ChatMarkdown } from "@/components/ChatMarkdown";
 import { Layer } from "@/components/Layer";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { activeLocale, t } from "@/lib/i18n";
+import { serverFetch } from "@/lib/relay-server";
 import { useActiveLocale } from "@/lib/use-active-locale";
 import { useStoreSelector } from "@/state/store-select";
 import { ARCHIVE_ADDRESS, type ArchivedConversation, type ArchiveHit } from "../../shared/lazurio/archive";
@@ -21,7 +22,7 @@ const day = (at: number, short = false) => new Intl.DateTimeFormat(activeLocale(
 
 /** An answer of the archive; null where this person may not ask it. */
 async function ask<T>(path: string, signal: AbortSignal): Promise<T | null> {
-  const res = await fetch(`${ARCHIVE_ADDRESS}${path}`, { signal });
+  const res = await serverFetch(`${ARCHIVE_ADDRESS}${path}`, { signal });
   if (res.status === 401 || res.status === 403) return null;
   if (!res.ok) throw new Error(String(res.status));
   return await res.json() as T;
