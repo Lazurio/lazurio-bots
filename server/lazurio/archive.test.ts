@@ -19,15 +19,13 @@ let made = 0;
 function world(limit = 0, root = mkdtempSync(join(tmpdir(), "lazurio-archive-"))) {
   if (!folders.includes(root)) folders.push(root);
   const ada = { id: "ada", name: "Ada", tasks: [] as TaskRecord[] }, bob = { id: "bob", name: "Bob", tasks: [] as TaskRecord[] }, bots = [ada, bob];
-  const w = { now: 10 * ARCHIVE_QUIET_MS, rows: new Map<string, Array<{ status: string }>>(), waiting: new Set<string>(), home: "", told: [] as string[], leaving: [] as string[], removals: [] as string[][], refuse: false, during: null as null | (() => void), pausing: null as null | (() => void) };
+  const w = { now: 10 * ARCHIVE_QUIET_MS, rows: new Map<string, Array<{ status: string }>>(), waiting: new Set<string>(), home: "", told: [] as string[], leaving: [] as string[], removals: [] as string[][], busy: new Set<string>(), during: null as null | (() => void), pausing: null as null | (() => void) };
   const at = (botId: string, threadId: string) => bots.find((bot) => bot.id === botId)!.tasks.find((task) => task.threadId === threadId)!;
   const deps: ArchiveDeps = {
     dirs: { archive: join(root, "archive"), attachments: join(root, "a"), originals: join(root, "o"), events: join(root, "e"), native: join(root, "n"), notes: (_bot, thread) => join(root, "notes", thread) },
     db, bots: () => bots, home: () => w.home, handedOn: (threadId) => w.rows.get(threadId) ?? [], waits: (threadId) => w.waiting.has(threadId),
-    close: (botId, threadId, when) => { Object.assign(at(botId, threadId), { closedBy: { botId, name: "Lazurio", at: when }, archivedAt: when }); },
-    reopen: (botId, threadId) => { const task = at(botId, threadId); delete task.closedBy; delete task.archivedAt; },
-    // As upstream: only what is closed right now.
-    remove: async (botId, threadIds) => { w.during?.(); w.removals.push(threadIds); const bot = bots.find((one) => one.id === botId)!, doomed = w.refuse ? [] : threadIds.filter((id) => at(botId, id).closedBy); bot.tasks = bot.tasks.filter((task) => !doomed.includes(task.threadId)); mdb.deleteThreads(doomed); return doomed; },
+    busy: (_bot, threadId) => w.busy.has(threadId),
+    remove: (botId, threadIds) => { w.during?.(); w.removals.push(threadIds); const bot = bots.find((one) => one.id === botId)!; bot.tasks = bot.tasks.filter((task) => !threadIds.includes(task.threadId)); mdb.deleteThreads(threadIds); },
     leaving: (threadId) => { w.leaving.push(threadId); }, limit, now: () => w.now, log: (line) => { w.told.push(line); }, pause: async () => { w.pausing?.(); },
   };
   const start = () => { const archive = createArchive(deps); open.push(archive); return archive; };
@@ -53,7 +51,7 @@ test("finished automatic work goes, with what it handed on, and is found again b
   expect(archive.search("turtles", { botId: "bob" })).toEqual([]);
   expect(archive.search('") OR 1 --')).toEqual([]);
   expect(archive.search("kun")[0]).toMatchObject({ botName: "Ada", title: "Posudek změny", request: "review:acme/app#7@abc", snippet: expect.stringContaining("kůň") });
-  expect(readCopy(archive.pathOf(root.threadId)!).origin).toMatchObject({ kind: "event", request: "review:acme/app#7@abc", closedForArchive: true });
+  expect(readCopy(archive.pathOf(root.threadId)!).origin).toMatchObject({ kind: "event", request: "review:acme/app#7@abc" });
 });
 
 test("nothing goes while the history is short, and only as much as it takes, the longest untouched first", async () => {
@@ -74,44 +72,38 @@ test("what a person has a part in, what goes on and what nobody knows the start 
     ["something waits there", ran(ada, {}, { activity: "waiting-on-you" })], ["something waits there", ran(ada, {}, { routineRunId: undefined, unread: true })],
     ["ended a moment ago", ran(ada, {}, { updatedAt: recent })], ["goes on from run to run", ran(ada, { sameConversation: true })], ["not finished", ran(ada, { status: "waiting" })],
   ];
-  const armed = ran(ada), main = ran(ada), working = ran(ada), again = ran(ada);
-  w.waiting.add(armed.threadId); w.home = main.threadId; w.rows.set(working.threadId, [{ status: "completed" }, { status: "running" }]);
+  const armed = ran(ada), main = ran(ada), working = ran(ada), again = ran(ada), turning = ran(ada);
+  w.waiting.add(armed.threadId); w.busy.add(turning.threadId); w.home = main.threadId; w.rows.set(working.threadId, [{ status: "completed" }, { status: "running" }]);
   archive.heard({ id: "another", botId: "ada", threadId: again.threadId, status: "running" } as RoutineRun);
-  kept.push(["something waits there", armed], ["the bot's main conversation", main], ["not finished", working], ["goes on from run to run", again]);
+  kept.push(["something waits there", armed], ["something waits there", turning], ["the bot's main conversation", main], ["not finished", working], ["goes on from run to run", again]);
   for (const [why, task] of kept) expect([task.title, archive.stays("ada", task.threadId)]).toEqual([task.title, why]);
   expect(await archive.pass()).toMatchObject({ live: kept.length, over: kept.length, archived: 0, kept: { "unknown origin": 3, "not finished": 2, "goes on from run to run": 2 } });
   await archive.pass();
   expect(w.told).toEqual([expect.stringContaining(`${kept.length} more than the limit`)]);
   expect(it.w.removals).toEqual([]);
-  expect(ada.tasks.every((task) => task.closedBy === undefined)).toBe(true);
 });
 
-test("what somebody writes in after its copy stays live and open, and its copy does not count", async () => {
-  for (const when of ["before the last look", "after it"]) {
+test("what somebody writes in, or what starts there, after its copy stays live, and its copy does not count", async () => {
+  for (const change of ["a message", "a title", "a turn", "a pin"]) {
     const { archive, w, ada, ran, say, live } = world(), task = ran(ada), other = ran(ada);
-    const write = () => { say(task.threadId, "Wait, one more thing"); delete task.closedBy; delete task.archivedAt; task.askedAt = w.now; };
     let pauses = 0;
-    // The second pause comes once the first conversation was copied.
-    if (when === "after it") w.during = write; else w.pausing = () => { if (++pauses === 2) write(); };
+    // The first conversation is copied by the second pause; the last one comes right before the removal.
+    w.pausing = () => { if (++pauses !== 3) return; if (change === "a message") say(task.threadId, "Wait, one more thing"); else if (change === "a title") task.title = "Mine"; else if (change === "a turn") w.busy.add(task.threadId); else task.pinned = true; };
     await archive.pass();
-    expect(live(), when).toEqual([task.threadId]);
-    expect(w.removals.flat().includes(task.threadId), when).toBe(when === "after it");
-    expect(task.closedBy).toBeUndefined();
+    expect([change, live()]).toEqual([change, [task.threadId]]);
+    expect(w.removals).toEqual([[other.threadId]]);
     expect(archive.search("Reviewed").map((hit) => hit.threadId)).toEqual([other.threadId]);
     expect(archive.pathOf(task.threadId)).toBeUndefined();
   }
 });
 
-test("a refused removal and a stop at any point lose nothing, and the next pass goes on", async () => {
+test("a stop at any point loses nothing, and the next pass goes on", async () => {
   const it = world(), { w, ada, ran, live } = it, task = ran(ada);
-  w.refuse = true;
-  await it.archive.pass();
-  expect([live(), task.closedBy, it.archive.pathOf(task.threadId)]).toEqual([[task.threadId], undefined, undefined]);
-  // It ends between the copy and the removal: still live, so it is open again after the restart.
-  w.refuse = false; w.during = () => { throw new Error("the process ended"); };
+  // It ends between the copy and the removal.
+  w.during = () => { throw new Error("the process ended"); };
   expect(await it.archive.pass()).toMatchObject({ lastError: "the process ended" });
-  expect(task.closedBy).toBeDefined();
-  w.during = null; it.restart(); w.now += 2 * ARCHIVE_QUIET_MS;
+  expect([live(), it.archive.pathOf(task.threadId), it.archive.search("Reviewed")]).toEqual([[task.threadId], undefined, []]);
+  w.during = null; it.restart();
   expect(await it.archive.pass()).toMatchObject({ live: 0, archived: 1 });
   // It ends after the removal and before that was written: the copy counts.
   const next = ran(ada); w.during = () => { ada.tasks = ada.tasks.filter((one) => one !== next); mdb.deleteThread(next.threadId); throw new Error("the process ended"); };

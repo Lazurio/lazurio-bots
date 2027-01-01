@@ -15,7 +15,7 @@ test("the limit is the default unless the environment gives a whole number", () 
 test("an admin sees how it stands and gets no conversation that is not there, and a backup holds it off", async () => {
   const dataDir = mkdtempSync(join(tmpdir(), "lazurio-archive-"));
   let claims = 0, busy = false;
-  const routes = lazurioArchive({ dataDir, store: { bots: [], patchTask: () => null, setTaskClosedBy: () => null }, coordinator: { job: () => ({ rows: [] }) }, waits: () => [], claim: () => { if (busy) throw new Error("a backup runs"); claims++; return () => { claims--; }; } });
+  const routes = lazurioArchive({ dataDir, store: { bots: [] }, deleteTasks: () => null, busy: () => false, coordinator: { job: () => ({ rows: [] }) }, waits: () => [], claim: () => { if (busy) throw new Error("a backup runs"); claims++; return () => { claims--; }; } });
   const ask = async (method: string, address: string) => { let said: unknown = null; const url = new URL(`http://x${address}`), result = await routes({ method, path: url.pathname, url, res: { setHeader: () => {} }, json: (_res: unknown, status: number, body: unknown) => { said = { status, body: JSON.parse(JSON.stringify(body)) }; } } as never); return result === PASS ? PASS : said; };
   try {
     expect(await ask("GET", "/api/bots")).toBe(PASS);

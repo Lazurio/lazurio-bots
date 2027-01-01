@@ -1,12 +1,11 @@
-// The archive (archive.ts) in the running server: when it looks, what it asks of upstream, and its addresses for an admin. A removal
-// goes through upstream's own address, with its refusals, as if a person had pressed the button.
+// The archive (archive.ts) in the running server: when it looks, what it asks of upstream, and its addresses for an admin. It removes
+// with the function upstream itself removes with, after the same questions its address asks.
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { layerOn } from "../../shared/lazurio/areas.ts";
 import { KEPT_ORIGINALS_DIR } from "../attachment-originals.ts";
 import { ATTACHMENTS_DIR } from "../attachments.ts";
 import { EVENTS_DIR, NATIVE_DIR } from "../config.ts";
-import { readListenUrl } from "../listen-url.ts";
 import { threadNotesPath } from "../memory-store.ts";
 import { chatFollowups } from "../message-db.ts";
 import { workspaceDir } from "../workspace.ts";
@@ -22,7 +21,10 @@ const BASE = "/api/lazurio/archive", ONE = /^\/api\/lazurio\/archive\/([\w-]{1,8
 type Bot = { id: string; name: string; tasks?: TaskRecord[]; mainThreadChoice?: string };
 export interface ArchiveHostDeps {
   dataDir: string;
-  store: { readonly bots: readonly Bot[]; patchTask(botId: string, threadId: string, patch: { archivedAt?: number }): unknown; setTaskClosedBy(botId: string, threadId: string, closedBy: { botId: string; name: string; at: number } | null): unknown };
+  store: { readonly bots: readonly Bot[] };
+  deleteTasks: (botId: string, threadIds: string[]) => unknown;
+  /** What upstream's address refuses to remove (server/routes/tasks.ts). */
+  busy: (botId: string, threadId: string) => boolean;
   coordinator: { job(threadId: string, since: number): { rows: ReadonlyArray<{ status: string }> } };
   /** The waits that are armed. */
   waits: () => ReadonlyArray<{ threadId: string }>;
@@ -47,16 +49,7 @@ export function lazurioArchive(deps: ArchiveHostDeps): RouteHandler {
     bots: () => store.bots, home: (bot) => memoryHomeThread(bot.tasks ?? [], (bot as Bot).mainThreadChoice), 
     handedOn: (threadId, since) => deps.coordinator.job(threadId, since).rows, leaving: workLeaves, limit: liveLimit(deps.env ?? process.env),
     waits: (threadId) => deps.waits().some((wait) => wait.threadId === threadId) || chatFollowups().some((line) => line.threadId === threadId && line.status !== "cancelled"),
-    close: (botId, threadId, at) => { store.patchTask(botId, threadId, { archivedAt: at }); store.setTaskClosedBy(botId, threadId, { botId, name: "Lazurio", at }); },
-    reopen: (botId, threadId) => { store.patchTask(botId, threadId, { archivedAt: undefined }); store.setTaskClosedBy(botId, threadId, null); },
-    async remove(botId, threadIds) {
-      const url = readListenUrl(deps.dataDir);
-      if (!url) throw new Error("this server has not written its address yet");
-      const res = await fetch(`${url}/api/bots/${botId}/tasks/delete`, { method: "POST", redirect: "error", headers: { "content-type": "application/json" }, body: JSON.stringify({ threadIds, scope: "closed" }) });
-      const answer = await res.json() as { deleted?: string[]; error?: string };
-      if (!res.ok) throw new Error(`the removal was refused: ${answer.error ?? res.status}`);
-      return answer.deleted ?? [];
-    },
+    busy: deps.busy, remove: (botId, threadIds) => { deps.deleteTasks(botId, threadIds); },
   });
   // What it cannot write must not stop the run.
   listenToRuns("archive", (run) => { try { archive.heard(run); } catch (error) { console.error(`[lazurio-archive] the start of ${run.id} could not be written, so its conversation stays live`, error); } });

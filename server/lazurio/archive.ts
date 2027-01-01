@@ -12,7 +12,8 @@ import { copyTask, digestOf, type ArchiveDirs } from "./archive-copy.ts";
 export const ARCHIVE_LIMIT = 1_000;
 /** So long after its end work stays live, for the service that reads its result and a person who looks at once. */
 export const ARCHIVE_QUIET_MS = 60 * 60_000;
-const BATCH = 50, DEPTH = 20;
+/** One removal writes upstream's whole file of conversations once, so many go together. */
+const BATCH = 200, LOOK = 50, DEPTH = 20;
 const OVER: ReadonlySet<string> = new Set(["completed", "failed", "cancelled"]);
 
 type Bot = { id: string; name: string; tasks?: TaskRecord[]; mainThreadId?: string };
@@ -26,10 +27,10 @@ export interface ArchiveDeps {
   handedOn: (threadId: string, since: number) => ReadonlyArray<{ status: string }>;
   /** A wait is armed there, or a message waits to be sent there. */
   waits: (threadId: string) => boolean;
-  close: (botId: string, threadId: string, at: number) => void;
-  reopen: (botId: string, threadId: string) => void;
-  /** Upstream's removal of closed conversations, with all its refusals. Resolves with what it removed. */
-  remove: (botId: string, threadIds: string[]) => Promise<readonly string[]>;
+  /** Something runs there right now, or upstream would refuse to remove it for another reason. */
+  busy: (botId: string, threadId: string) => boolean;
+  /** Upstream's own removal, done when this returns: nobody can write between the last look and it. */
+  remove: (botId: string, threadIds: string[]) => void;
   /** Right before a conversation goes: what others still read out of it is kept by them. */
   leaving?: (threadId: string) => void;
   limit?: number; now?: () => number; log?: (line: string) => void;
@@ -46,7 +47,7 @@ export function createArchive(deps: ArchiveDeps) {
   const book = new DatabaseSync(join(deps.dirs.archive, "archive.db"), { timeout: 5_000 });
   book.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;
     CREATE TABLE IF NOT EXISTS origins (thread_id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, kind TEXT NOT NULL, run_id TEXT NOT NULL, request TEXT, routine TEXT, started_at INTEGER NOT NULL, ended_at INTEGER, shared INTEGER NOT NULL DEFAULT 0);
-    CREATE TABLE IF NOT EXISTS copies (thread_id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, bot_name TEXT NOT NULL, title TEXT NOT NULL, created_at INTEGER NOT NULL, archived_at INTEGER NOT NULL, path TEXT NOT NULL, digest TEXT NOT NULL, request TEXT, closed_here INTEGER NOT NULL DEFAULT 0, removed_at INTEGER);
+    CREATE TABLE IF NOT EXISTS copies (thread_id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, bot_name TEXT NOT NULL, title TEXT NOT NULL, created_at INTEGER NOT NULL, archived_at INTEGER NOT NULL, path TEXT NOT NULL, digest TEXT NOT NULL, request TEXT, removed_at INTEGER);
     CREATE VIRTUAL TABLE IF NOT EXISTS texts USING fts5(thread_id UNINDEXED, title, body, tokenize = 'unicode61 remove_diacritics 2');`);
   const status: ArchiveStatus = { limit, live: 0, archived: 0 };
   const originOf = (threadId: string) => book.prepare("SELECT * FROM origins WHERE thread_id = ?").get(threadId) as unknown as Origin | undefined;
@@ -79,49 +80,43 @@ export function createArchive(deps: ArchiveDeps) {
     return undefined;
   };
 
-  /** Why it has to stay live; undefined when it may go. `closing`: its rest was judged before, and closing it was a change too. */
-  const stays = (bot: Bot, task: TaskRecord, closing = false): string | undefined => {
+  /** Why it has to stay live; undefined when it may go. */
+  const stays = (bot: Bot, task: TaskRecord): string | undefined => {
     const root = rootOf(task);
     if (!root) return "unknown origin";
     if (root.shared) return "goes on from run to run";
     if (root.ended_at === null || deps.handedOn(root.thread_id, root.started_at).some((row) => !OVER.has(row.status))) return "not finished";
     if (task.askedAt !== undefined || task.botApi !== undefined) return "somebody wrote there";
     if (task.pinned || task.projectId !== undefined || task.snoozedUntil !== undefined) return "a person keeps it";
-    if ((task.activity !== undefined && task.activity !== "idle") || task.setupRequest !== undefined || (task.unread && !task.routineRunId) || deps.waits(task.threadId)) return "something waits there";
+    if ((task.activity !== undefined && task.activity !== "idle") || task.setupRequest !== undefined || (task.unread && !task.routineRunId) || deps.waits(task.threadId) || deps.busy(bot.id, task.threadId)) return "something waits there";
     if (deps.home(bot) === task.threadId) return "the bot's main conversation";
-    if (!closing && Math.max(root.ended_at, task.updatedAt ?? task.createdAt) > now() - ARCHIVE_QUIET_MS) return "ended a moment ago";
+    if (Math.max(root.ended_at, task.updatedAt ?? task.createdAt) > now() - ARCHIVE_QUIET_MS) return "ended a moment ago";
     return undefined;
   };
 
-  const keep = async (bot: Bot, task: TaskRecord): Promise<boolean> => {
-    const root = rootOf(task)!, closing = task.closedBy === undefined;
-    // Closed first: upstream opens it again with the next message, and then refuses to remove it.
-    if (closing) deps.close(bot.id, task.threadId, now());
-    const closed = taskAt(bot.id, task.threadId);
-    if (!closed) return false;
-    const { copy, path } = await copyTask(deps.db(), deps.dirs, { bot, task: closed, origin: { kind: root.kind, run: root.run_id, request: root.request, routine: root.routine, thread: root.thread_id, closedForArchive: closing }, now: now() });
+  const keep = async (bot: Bot, task: TaskRecord): Promise<void> => {
+    const root = rootOf(task)!;
+    const { copy, path } = await copyTask(deps.db(), deps.dirs, { bot, task, origin: { kind: root.kind, run: root.run_id, request: root.request, routine: root.routine, thread: root.thread_id }, now: now() });
     const body = (copy.tables.messages ?? []).map((row) => row.text).filter((text) => typeof text === "string" && text).join("\n");
     book.exec("BEGIN IMMEDIATE");
     try {
-      book.prepare("INSERT OR REPLACE INTO copies VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)").run(task.threadId, bot.id, bot.name, task.title, task.createdAt, copy.archivedAt, path, copy.digest, root.request, closing ? 1 : 0);
+      book.prepare("INSERT OR REPLACE INTO copies VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)").run(task.threadId, bot.id, bot.name, task.title, task.createdAt, copy.archivedAt, path, copy.digest, root.request);
       book.prepare("DELETE FROM texts WHERE thread_id = ?").run(task.threadId);
       book.prepare("INSERT INTO texts VALUES (?, ?, ?)").run(task.threadId, task.title, body);
       book.exec("COMMIT");
     } catch (error) { book.exec("ROLLBACK"); throw error; }
-    return true;
   };
-  type Copy = { thread_id: string; bot_id: string; digest: string; closed_here: number };
-  const copyOf = (threadId: string) => book.prepare("SELECT thread_id, bot_id, digest, closed_here FROM copies WHERE thread_id = ? AND removed_at IS NULL").get(threadId) as unknown as Copy | undefined;
+  type Copy = { thread_id: string; bot_id: string; digest: string };
+  const copyOf = (threadId: string) => book.prepare("SELECT thread_id, bot_id, digest FROM copies WHERE thread_id = ? AND removed_at IS NULL").get(threadId) as unknown as Copy | undefined;
   const gone = (threadId: string) => { book.prepare("UPDATE copies SET removed_at = ? WHERE thread_id = ?").run(now(), threadId); };
   const back = (copy: Copy) => {
-    if (copy.closed_here && taskAt(copy.bot_id, copy.thread_id)?.closedBy) deps.reopen(copy.bot_id, copy.thread_id);
     book.prepare("DELETE FROM copies WHERE thread_id = ? AND removed_at IS NULL").run(copy.thread_id);
     book.prepare("DELETE FROM texts WHERE thread_id = ?").run(copy.thread_id);
   };
 
-  /** What a stop in the middle left: a copy whose conversation is gone counts, and one that is still live is open again. */
+  /** What a stop in the middle left: a copy whose conversation is gone counts, and one of a live conversation does not. */
   const settle = () => {
-    for (const copy of book.prepare("SELECT thread_id, bot_id, digest, closed_here FROM copies WHERE removed_at IS NULL").all() as unknown as Copy[]) {
+    for (const copy of book.prepare("SELECT thread_id, bot_id, digest FROM copies WHERE removed_at IS NULL").all() as unknown as Copy[]) {
       if (taskAt(copy.bot_id, copy.thread_id)) back(copy); else gone(copy.thread_id);
     }
   };
@@ -132,7 +127,7 @@ export function createArchive(deps: ArchiveDeps) {
     const want = Math.max(0, live() - limit), ready: Array<{ bot: Bot; task: TaskRecord }> = [], kept: Record<string, number> = {};
     const oldest = want ? deps.bots().flatMap((bot) => (bot.tasks ?? []).map((task) => ({ bot, task }))).sort((a, b) => (a.task.updatedAt ?? a.task.createdAt) - (b.task.updatedAt ?? b.task.createdAt)) : [];
     for (let at = 0; at < oldest.length && ready.length < want; at++) {
-      if (at % BATCH === BATCH - 1) await pause();
+      if (at % LOOK === LOOK - 1) await pause();
       const why = stays(oldest[at]!.bot, oldest[at]!.task);
       if (why === undefined) ready.push(oldest[at]!); else kept[why] = (kept[why] ?? 0) + 1;
     }
@@ -142,14 +137,16 @@ export function createArchive(deps: ArchiveDeps) {
         await pause();
         const current = taskAt(bot.id, task.threadId);
         if (!current || stays(bot, current) !== undefined) continue;
-        if (await keep(bot, current)) batches.set(bot.id, [...batches.get(bot.id) ?? [], task.threadId]);
+        await keep(bot, current);
+        batches.set(bot.id, [...batches.get(bot.id) ?? [], task.threadId]);
       }
       for (const [botId, threadIds] of batches) {
         const bot = deps.bots().find((one) => one.id === botId)!;
-        // Judged once more with nothing in between: what changed since its copy stays.
-        const same = threadIds.filter((threadId) => { const task = taskAt(botId, threadId), copy = copyOf(threadId); return task && copy && stays(bot, task, true) === undefined && digestOf(deps.db(), threadId, task) === copy.digest; });
+        await pause();
+        // From here to the removal nothing waits for anything, so what changed since its copy is seen and stays.
+        const same = threadIds.filter((threadId) => { const task = taskAt(botId, threadId), copy = copyOf(threadId); return task && copy && stays(bot, task) === undefined && digestOf(deps.db(), threadId, task) === copy.digest; });
         for (const threadId of same) deps.leaving?.(threadId);
-        if (same.length) await deps.remove(botId, same);
+        if (same.length) deps.remove(botId, same);
         for (const threadId of threadIds) { const copy = copyOf(threadId); if (!copy) continue; if (taskAt(botId, threadId)) back(copy); else { gone(threadId); status.archived++; } }
       }
     }
