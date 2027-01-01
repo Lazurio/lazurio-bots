@@ -116,6 +116,9 @@ async function tab() {
 }
 
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { browser.kill(); server.kill(); rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); process.exit(130); });
+const words = JSON.parse(readFileSync(join(root, "src/locales/en.json"), "utf8"));
+/** What these open is a large part of the app. A click on one that brings nothing was lost, and is made again. */
+const DOORS = new Set(["botPanel.page.settings", "botPanel.advanced.title", "botPanel.avatar.edit", "botPanel.avatar.more", "sidebar.menu.settings", "automations.calendar"].map((key) => words[key]).filter(Boolean)), opened = new Set(), shut = new Set();
 const dead = new Map(), seen = new Set(), met = [], missed = []; let alone = [];
 try {
   await until("the server", () => fetch(`${base}/api/health`).then((r) => r.ok)); await until("the browser", () => fetch(`http://127.0.0.1:${debug}/json/version`).then((r) => r.ok));
@@ -176,6 +179,9 @@ try {
           if (fields.length) { dead.set([...path, key].join(" › "), fields); console.error(`KEY  ${[...path, key].join(" › ")}  →  ${fields.join(", ")}`); }
           const after = await page.keys(), added = after.filter((k) => !before.includes(k));
           if (added.length && path.length + 1 < DEPTH) queue.push({ path: [...path, key], fresh: added });
+          if (added.length) opened.add(key);
+          // Where its page shows already, it brings nothing either; so one that has opened anywhere is not waited for again.
+          else if (DOORS.has(key) && !opened.has(key)) { if (turn < 4) { later([key, ...left]); break; } shut.add(key); }
           if (JSON.stringify(after) !== JSON.stringify(before) && !await page.open(path)) { later(left); break; }
         }
       } finally { busy--; }
@@ -188,16 +194,17 @@ try {
 if (list) for (const line of met.sort()) console.log(line);
 for (const path of missed) console.log(`gone before it was tried  ${path}`);
 // A check that did not get into Settings proves nothing about them.
-const words = JSON.parse(readFileSync(join(root, "src/locales/en.json"), "utf8"));
-const unseen = ["sidebar.menu.settings", "settings.group.ai", "settings.page.features", "settings.page.importExport", "settings.section.appearance", "sidebar.nav.automations", ...(mode === "0" ? ["botPanel.advanced.title", "botPanel.avatar.more"] : ["botSettings.sections.identity"])]
+const unseen = ["sidebar.menu.settings", "settings.group.ai", "settings.page.features", "settings.page.importExport", "settings.section.appearance", "sidebar.nav.automations", ...(quick ? [] : ["commandAllowlist.manage"]), ...(mode === "0" ? ["botPanel.advanced.title", "botPanel.avatar.more"] : ["botSettings.sections.identity"])]
   .map((key) => words[key]).filter((word) => !met.some((path) => path.endsWith(word)));
 // Some controls do harm without asking an address first. None of them may have been in sight.
 const NEVER = ["model.addApiKeys", "botIdentity.ai.openImageSettings", "automations.editor.app.cloud", "routines.runsOn.boat", "automations.newBox.whenAppEvent", "automations.recipes.open", "people.invite", "settings.simple.people.invite", "settings.simple.ai.setUp", "call.live.callWith", "chat.speak.read"];
 for (const key of NEVER) if (!words[key]) { dead.set(key, []); console.error(`upstream has no text ${key} any more; look at NEVER in this file`); } else for (const path of met) if (new RegExp(`(?:^| › |> )${words[key].replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\w+\}/g, ".+")}$`).test(path)) { dead.set(path, [key]); console.error(`IN SIGHT  ${path}`); }
+for (const key of opened) shut.delete(key);
+if (shut.size) console.error(`DID NOT OPEN  ${[...shut].join(", ")}`);
 if (unseen.length) console.error(`NOT REACHED  ${unseen.join(", ")}`);
 console.log(`asked by the page as it opens; what shows the answer must be hidden: ${alone.sort().join(" ") || "nothing"}`);
 console.log(`${met.length} controls tried, ${missed.length} gone before that, ${dead.size} lead to what is off`);
 // A few menus close by themselves. More than that means that this machine was too busy to look, which is no pass.
 const blind = missed.length > Math.max(10, met.length * 0.03);
 if (blind) console.error("TOO MUCH WAS NOT TRIED  run it again on a quieter machine");
-process.exit(dead.size || unseen.length || blind ? 1 : 0);
+process.exit(dead.size || unseen.length || shut.size || blind ? 1 : 0);

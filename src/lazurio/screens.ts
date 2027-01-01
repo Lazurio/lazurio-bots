@@ -53,9 +53,16 @@ export const sectionOf = (at: string): Section => SECTIONS.find((name) => name =
 /** Served by the Environment on this page's own origin. The browser runs it once, however many ask. */
 const SHELL_SCRIPT = "/.lazurio/shell.js";
 let shell: Promise<ShellModule> | null = null, failures = 0;
-/** A browser may remember that a script did not load, so the next try asks by another address. */
+/** Loads the script by an element first. An `import()` that fails counts as an old page of upstream's, which then reloads itself
+ * at the next click; a script that has loaded cannot fail any more. A browser may also remember a failure, so the next try
+ * asks by another address. */
 export function loadShell(): Promise<ShellModule> {
-  shell ??= (import(/* @vite-ignore */ failures ? `${SHELL_SCRIPT}?again=${failures}` : SHELL_SCRIPT) as Promise<ShellModule>).catch((error: unknown) => { shell = null; failures += 1; throw error; });
+  const address = failures ? `${SHELL_SCRIPT}?again=${failures}` : SHELL_SCRIPT;
+  shell ??= new Promise<void>((loaded, failed) => {
+    const script = document.createElement("script");
+    Object.assign(script, { type: "module", src: address, onload: () => loaded(), onerror: () => failed(new Error("Lazurio's shell did not load")) });
+    document.head.append(script);
+  }).then(() => import(/* @vite-ignore */ address) as Promise<ShellModule>).catch((error: unknown) => { shell = null; failures += 1; throw error; });
   return shell;
 }
 /** What of the shell's exports Bots use. An older shell has no such one, and then there is no entry. */
