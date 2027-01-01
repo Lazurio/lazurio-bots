@@ -1,10 +1,13 @@
 // The contract of lazurio/work.md on made-up runs: what each end and each wait is called, and what a stop ends first. Through the running
 // server, with restarts: work.e2e.test.ts.
-import { expect, test } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, expect, test } from "vitest";
 import { ROUTINE_TURN_GONE } from "../routine-occurrences.ts";
 import type { RoutineRun } from "../routines.ts";
 import type { WebhookTrigger } from "../webhooks.ts";
-import { causeOf, createWork, resultOf, type WorkDeps } from "./work.ts";
+import { causeOf, createWork, resultOf, workHeard, type WorkDeps } from "./work.ts";
 
 const run = (more: Partial<RoutineRun> = {}) => ({ id: "r1", webhookId: "h1", deliveryId: "review:acme/app#1@abc", botId: "ada", status: "running", createdAt: 1_000, startedAt: 2_000, threadId: "t1", ...more }) as RoutineRun;
 
@@ -28,54 +31,139 @@ test("a result is the last line alone, written exactly", () => {
   for (const text of [undefined, "", "LAZURIO-RESULT approved https://a.example\nand more", "LAZURIO-RESULT approved http://a.example", "say LAZURIO-RESULT approved", "LAZURIO-RESULT Approved"]) expect(resultOf(text)).toBeUndefined();
 });
 
-function start(runs: RoutineRun[], rows: object[] = [], hook: Partial<WebhookTrigger> = {}) {
-  const told: string[] = [], listeners: Array<(event: { threadId: string }) => void> = [];
-  const hooks = [{ id: "h1", name: "Lazurio: github", botId: "ada", enabled: true, endpointId: "e1", prompt: "Review.", maxPendingRuns: 6, ...hook } as WebhookTrigger];
-  const deps = {
-    webhooks: { list: () => hooks, create: () => { throw new Error("a second webhook"); }, update: (id: string, patch: object) => { told.push(`update ${Object.keys(patch).join()}`); return Object.assign(hooks.find((one) => one.id === id)!, patch); },
-      currentSecret: () => ({ secret: "s" }), receive: () => { throw new Error("handed over twice"); } },
-    routines: () => ({ listRuns: () => runs, cancelRun: async (id: string) => { told.push(`run ${id}`); Object.assign(runs.find((one) => one.id === id)!, { status: "cancelled", finishedAt: 9_000 }); } }),
-    coordinator: { job: () => ({ rows }), cancelDirect: (thread: string) => { told.push(`direct ${thread}`); }, cancelRoom: (group: string, thread: string) => { told.push(`room ${group} ${thread}`); } },
-    bots: () => [{ id: "ada", name: "Ada" }, { id: "b1", name: "Bob" }, { id: "b2", name: "bob" }, { id: "old", name: "Old", hidden: true }],
-    lastMessage: () => "Reviewed.\nLAZURIO-RESULT approved https://github.com/acme/app/pull/1", claim: () => () => {}, observe: (listener: never) => listeners.push(listener), now: () => 7_000,
-  } as unknown as WorkDeps;
-  return { work: createWork(deps), told, event: (threadId: string) => { for (const listener of listeners) listener({ threadId }); } };
-}
-const row = (id: string, status: string, thread: string, more: object = {}) => ({ id, status, createdAt: 3_000, assignee: { destination: { threadId: thread } }, ...more });
+const folders: string[] = [];
+afterEach(() => { for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true }); });
 const ID = "review:acme/app#1@abc";
+const row = (id: string, status: string, thread: string, more: object = {}) => ({ id, status, createdAt: 3_000, assignee: { destination: { threadId: thread } }, ...more });
+type World = { runs: RoutineRun[]; rows: object[]; hooks: WebhookTrigger[]; told: string[]; now: number; said?: string; receive: (event: { deliveryId?: string }) => object };
 
-test("work is over only when what it handed on is over too", () => {
-  const ended = run({ status: "completed", finishedAt: 5_000 });
-  const held = start([ended], [row("a", "running", "t2", { lastActivityAt: 6_000 })]);
-  expect(held.work.list("github", ID)[0]).toMatchObject({ state: "held", waitsFor: "team", progressAt: 6_000 });
-  expect(held.work.list("github", ID)[0]).not.toHaveProperty("outcome");
-  held.event("t2");
-  expect(held.work.list("github", null)[0]!.progressAt).toBe(7_000);
-  expect(start([ended], [row("a", "needs_input", "t2")]).work.list("github", ID)[0]).toMatchObject({ state: "held", waitsFor: "person" });
-  expect(start([ended], [row("a", "completed", "t2")]).work.list("github", ID)[0]).toMatchObject({ state: "ended", outcome: "completed", result: { kind: "approved" }, finishedAt: 5_000 });
-  expect(start([ended]).work.list("whatsapp", null)).toEqual([]);
+/** Bots as the service meets it; `again` is the same data after a restart. */
+function start(world: Partial<World> = {}, dataDir = mkdtempSync(join(tmpdir(), "lazurio-work-"))) {
+  if (!folders.includes(dataDir)) folders.push(dataDir);
+  const listeners: Array<(event: { threadId: string }) => void> = [], w: World = Object.assign({ runs: [], rows: [], hooks: [], told: [], now: 7_000, said: "Reviewed.\nLAZURIO-RESULT approved https://github.com/acme/app/pull/1",
+    receive: (event: { deliveryId?: string }) => { const made = run({ deliveryId: event.deliveryId, status: "queued", startedAt: undefined, threadId: undefined, createdAt: w.now }); w.runs.push(made); w.told.push("receive"); return { runId: made.id, duplicate: false, deliveryId: event.deliveryId }; } }, world);
+  const deps = {
+    dataDir,
+    webhooks: { list: () => w.hooks, create: (input: object) => { const webhook = { id: `h${w.hooks.length + 1}`, endpointId: "e1", enabled: true, runOn: "maus", ...input } as WebhookTrigger; w.hooks.push(webhook); return { webhook }; },
+      update: (id: string, patch: object) => { w.told.push("update"); return Object.assign(w.hooks.find((one) => one.id === id)!, patch); }, currentSecret: () => ({ secret: "s" }), receive: (_endpoint: string, _secret: string, event: object) => w.receive(event) },
+    routines: () => ({ runById: (id: string) => w.runs.find((one) => one.id === id), cancelRun: async (id: string) => { w.told.push(`run ${id}`); const at = w.runs.find((one) => one.id === id); if (at) { Object.assign(at, { status: "cancelled", finishedAt: 9_000 }); workHeard({ kind: "routine.run", run: at }); } } }),
+    coordinator: { job: () => ({ rows: w.rows }), cancelDirect: (thread: string) => { w.told.push(`direct ${thread}`); }, cancelRoom: (group: string, thread: string) => { w.told.push(`room ${group} ${thread}`); } },
+    bots: () => [{ id: "ada", name: "Ada" }, { id: "b1", name: "Bob" }, { id: "b2", name: "bob" }, { id: "old", name: "Old", hidden: true }],
+    lastMessage: () => w.said, claim: () => () => {}, observe: (listener: never) => listeners.push(listener), now: () => w.now,
+  } as unknown as WorkDeps;
+  const work = createWork(deps);
+  return { work, w, dataDir, event: (threadId: string) => { for (const listener of listeners) listener({ threadId }); }, again: () => start(w, dataDir),
+    /** The run changes, and upstream may drop it in the same moment. */
+    turn: (more: Partial<RoutineRun>, dropped = false) => { const at = Object.assign(w.runs[0]!, more); if (dropped) w.runs.length = 0; workHeard({ kind: "routine.run", run: at }); } };
+}
+const open = { bot: "ada", instructions: "Review." }, event = { id: ID, event: "github.review" };
+async function taken(world: Partial<World> = {}) { const at = start(world); at.work.open("github", open); await at.work.take("github", event); at.turn({ status: "running", startedAt: 2_000, threadId: "t1" }); return at; }
+
+test("work is over only when what it handed on is over too", async () => {
+  const { work, w, event: heard, turn } = await taken();
+  w.rows = [row("a", "running", "t2", { lastActivityAt: 6_000 })];
+  turn({ status: "completed", finishedAt: 5_000 });
+  expect(work.list("github", ID)[0]).toMatchObject({ state: "held", waitsFor: "team", progressAt: 6_000 });
+  expect(work.list("github", ID)[0]).not.toHaveProperty("outcome");
+  heard("t2");
+  expect(work.list("github", null)[0]!.progressAt).toBe(7_000);
+  w.rows = [row("a", "needs_input", "t2")];
+  expect(work.list("github", ID)[0]).toMatchObject({ state: "held", waitsFor: "person" });
+  w.rows = [row("a", "completed", "t2")];
+  expect(work.list("github", ID)[0]).toMatchObject({ state: "ended", outcome: "completed", result: { kind: "approved" }, finishedAt: 5_000 });
+  expect(work.list("whatsapp", null)).toEqual([]);
+});
+
+test("a run upstream dropped is still held, stopped, told and never taken again, before a restart and after it", async () => {
+  const first = await taken();
+  first.w.rows = [row("a", "running", "t2")];
+  first.turn({ status: "completed", finishedAt: 5_000, output: "Reviewed." }, true);
+  for (const at of [first, first.again()]) {
+    expect(at.work.list("github", ID)).toEqual([expect.objectContaining({ id: ID, state: "held", waitsFor: "team" })]);
+    expect(await at.work.take("github", event)).toMatchObject({ duplicate: true, work: { state: "held" } });
+    at.w.told.length = 0;
+    await at.work.stop("github", { id: ID, reason: "a newer commit" });
+    expect(at.w.told).toEqual(["direct t2", "run r1"]);
+  }
+  first.w.rows = [];
+  const after = first.again();
+  expect(after.work.list("github", ID)[0]).toMatchObject({ state: "ended", outcome: "completed", result: { kind: "approved" } });
+  // Its conversation is gone too: what the run itself said is left.
+  after.w.said = undefined;
+  expect(after.work.list("github", ID)[0]).toMatchObject({ state: "ended", report: "Reviewed." });
+});
+
+test("an end nobody heard is told as the server's fault, and one heard at the start of the server is not lost", async () => {
+  const lost = await taken();
+  lost.w.runs.length = 0;
+  expect(lost.again().work.list("github", ID)[0]).toMatchObject({ state: "ended", outcome: "failed", cause: "server" });
+  const changed = await taken();
+  Object.assign(changed.w.runs[0]!, { status: "queued", retried: "restarted", retryAt: 99_000 });
+  expect(changed.again().work.list("github", ID)[0]).toMatchObject({ state: "queued", retries: true, retryAt: 99_000, cause: "server" });
+});
+
+test("a record is kept for seven days after the end, and longer while something still works", async () => {
+  const at = await taken();
+  at.w.rows = [row("a", "running", "t2")];
+  at.turn({ status: "completed", finishedAt: 5_000 }, true);
+  at.w.now = 5_000 + 8 * 24 * 60 * 60_000;
+  expect(at.again().work.list("github", null)).toHaveLength(1);
+  at.w.rows = [];
+  expect(at.again().work.list("github", null)).toHaveLength(0);
 });
 
 test("a stop ends the top of what was handed on, then the run", async () => {
-  const { work, told } = start([run()], [row("a", "running", "t2"), row("b", "running", "t3", { parentId: "a" }), row("c", "completed", "t4"), row("d", "queued", "t5", { assignee: { destination: { threadId: "t5", groupId: "g" } } })]);
-  await work.stop("github", { id: ID, reason: "a newer commit" });
-  expect(told).toEqual(["direct t2", "room g t5", "run r1"]);
+  const { work, w } = await taken();
+  w.rows = [row("a", "running", "t2"), row("b", "running", "t3", { parentId: "a" }), row("c", "completed", "t4"), row("d", "queued", "t5", { assignee: { destination: { threadId: "t5", groupId: "g" } } })];
+  w.told.length = 0;
+  expect(await work.stop("github", { id: ID, reason: "a newer commit" })).toMatchObject({ cause: "stopped" });
+  expect(w.told).toEqual(["direct t2", "room g t5", "run r1"]);
   await expect(work.stop("github", { id: "other", reason: "x" })).rejects.toMatchObject({ code: "unknown" });
 });
 
-test("known work is never handed over again, paused or not, and a paused source takes nothing new", async () => {
-  const { work } = start([run()], [], { enabled: false });
-  expect(await work.take("github", { id: ID, event: "github.review" })).toMatchObject({ duplicate: true, work: { id: ID, state: "running" } });
-  await expect(work.take("github", { id: "new", event: "github.review" })).rejects.toMatchObject({ code: "paused" });
+test("a paused source keeps its pause and takes nothing new", async () => {
+  const { work, w } = await taken();
+  w.hooks[0]!.enabled = false;
+  expect(work.open("github", open).paused).toBe(true);
+  expect(await work.take("github", event)).toMatchObject({ duplicate: true });
+  await expect(work.take("github", { id: "new", event: "x" })).rejects.toMatchObject({ code: "paused" });
   await expect(work.take("whatsapp", { id: "new", event: "x" })).rejects.toMatchObject({ code: "not-open" });
   for (const id of ["", " x", "x".repeat(201), 3]) await expect(work.take("github", { id, event: "x" })).rejects.toMatchObject({ code: "invalid" });
+  expect(w.told.filter((one) => one === "receive")).toHaveLength(1);
 });
 
-test("opening a source changes only what differs, and never switches on what a person paused", () => {
-  const { work, told } = start([], [], { enabled: false });
-  expect(work.open("github", { bot: "ada", instructions: "Review." })).toEqual({ bot: { id: "ada", name: "Ada" }, paused: true });
-  expect(told).toEqual([]);
-  expect(work.open("github", { bot: "ADA", instructions: "Review well." }).paused).toBe(true);
-  expect(told).toEqual(["update botId,prompt,maxPendingRuns"]);
+test.each([["an event filter", { eventTypes: ["other"] }], ["a payload filter", { payloadFilter: { a: "b" } }], ["a post instead of a run", { delivery: "post" }], ["a room", { groupId: "g" }], ["a cloud run", { runOn: "cloud" }],
+  ["one conversation", { sameConversation: true }], ["another bot", { botId: "b1" }], ["other words", { prompt: "Do something else." }], ["another limit", { maxPendingRuns: 1 }]])("a source somebody gave %s hands nothing over until it is opened again", async (_what, patch) => {
+  const { work, w, again } = start();
+  work.open("github", open);
+  Object.assign(w.hooks[0]!, patch);
+  for (const at of [work, again().work]) await expect(at.take("github", event)).rejects.toMatchObject({ code: "changed", status: 409 });
+  expect(w.told).toEqual([]);
+  work.open("github", open);
+  expect(await work.take("github", event)).toMatchObject({ duplicate: false, work: { state: "queued" } });
+  expect(w.hooks).toHaveLength(1);
+});
+
+test("a code route is left alone and a new source made; an unknown webhook of the same name is nobody's source", async () => {
+  const { work, w } = start({ hooks: [{ id: "h1", name: "Lazurio: github", botId: "b1", enabled: true, endpointId: "e0", prompt: "Mine." } as WebhookTrigger] });
+  await expect(work.take("github", event)).rejects.toMatchObject({ code: "not-open" });
+  work.open("github", open);
+  expect(w.hooks.map((hook) => [hook.id, hook.botId, hook.prompt])).toEqual([["h1", "b1", "Mine."], ["h2", "ada", "Review."]]);
+  Object.assign(w.hooks[1]!, { automationId: "code" });
+  await expect(work.take("github", event)).rejects.toMatchObject({ code: "changed" });
+  work.open("github", open);
+  expect(w.hooks).toHaveLength(3);
+});
+
+test.each([["was ignored", { duplicate: false, ignored: true }], ["was only looked at", { duplicate: false, captured: true }], ["went to another run", { duplicate: false, runId: "other" }]])("an event that %s is no work taken", async (_what, answer) => {
+  const { work } = start({ receive: () => ({ deliveryId: ID, ...answer }) });
+  work.open("github", open);
+  await expect(work.take("github", event)).rejects.toMatchObject({ status: 409, code: "changed" });
+  expect(work.list("github", null)).toEqual([]);
+});
+
+test("the bot is found by its id or its one name", () => {
+  const { work } = start();
+  expect(work.open("github", { bot: "ADA", instructions: " Review. " })).toEqual({ bot: { id: "ada", name: "Ada" }, paused: false });
   for (const [bot, code] of [["bob", "bot-ambiguous"], ["Old", "bot-missing"], ["nobody", "bot-missing"]]) expect(() => work.open("github", { bot, instructions: "x" })).toThrow(expect.objectContaining({ code }));
 });

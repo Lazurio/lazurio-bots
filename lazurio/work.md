@@ -9,26 +9,26 @@ Contract 1 of `server/lazurio/work.ts`: how another service of the same Environm
 | Request | Answer |
 | --- | --- |
 | `GET /api/lazurio/work` | `{contract, startedAt}`. A real answer of the running server, for watching it from outside. |
-| `PUT /api/lazurio/work/<source>` `{bot, instructions, maxPending?}` | `{bot: {id, name}, paused}`. Opens the source, or brings it up to date. `bot` is an id or an exact name. |
+| `PUT /api/lazurio/work/<source>` `{bot, instructions, maxPending?}` | `{bot: {id, name}, paused}`. Opens the source, or sets it again exactly as asked, whatever somebody changed on it. Only a pause stays. `bot` is an id or an exact name. |
 | `POST /api/lazurio/work/<source>` `{id, event, payload}` | 201 `{duplicate: false, work}`, or 200 `{duplicate: true, work}` |
 | `GET /api/lazurio/work/<source>[?id=…]` | `{work: […]}`, newest first |
 | `POST /api/lazurio/work/<source>/stop` `{id, reason}` | `{work}`; also ends what the work handed on |
 
-`<source>` is a name such as `github`. People see it in Automations as `Lazurio: github` and may pause it there. The bot gets `instructions` and, marked as outside data, `event` and `payload`.
+`<source>` is a name such as `github`. People see it in Automations as `Lazurio: github` and may pause it there. Any other change there (another bot, other words, a filter, a room) stops the source with `changed` until the service opens it again. The bot gets `instructions` and, marked as outside data, `event` and `payload`.
 
-**Once.** `id` has at most 200 characters; a longer one is the service's to shorten. When 201 arrives, the work is on the disk. When no answer arrives, send the same id again: it starts nothing twice, before a restart or after it. Bots remembers ids for seven days. Later ones only the service knows, so it must never send an id that it has in its own record.
+**Once.** `id` has at most 200 characters; a longer one is the service's to shorten. 201 comes only when a run of its own exists, and its run and its record are on the disk. When no answer arrives, or `failed`, send the same id again: it starts nothing twice, before a restart or after it. Bots keeps the record of each piece of work, whatever becomes of upstream's run or the conversation, until seven days after its end, and longer while something it handed on still works. Later only the service knows the id, so it must never send one that it has in its own record.
 
 **Work.**
 
 - `state`: `queued`, `running`, `waiting`, `held` (the run has ended, something it handed on has not) or `ended`. Hand over nothing else for the same thing before `ended`.
 - `waitsFor`: `person` or `team`, when it waits for one.
 - `outcome`, once ended: `completed`, `failed`, `cancelled`.
-- `cause`: why it ended without the bot's own end, or why it waits to start again: `server` (Bots restarted or lost the turn), `model` (the AI stopped answering or had a fault), `limit`, `sign-in`, `not-started`, `time-limit`, `stopped`, `no-result` (the bot ended without a word), `failed` (anything else). Fixed words, so they may be told outside.
+- `cause`: why it ended without the bot's own end, or why it waits to start again: `server` (Bots restarted, or lost the turn or its end), `model` (the AI stopped answering or had a fault), `limit`, `sign-in`, `not-started`, `time-limit`, `stopped`, `no-result` (the bot ended without a word), `failed` (anything else). Fixed words, so they may be told outside.
 - `retries`, `retryAt`: Bots starts it again by itself. Do not hand it over again meanwhile.
 - `progressAt`: the last sign of life in it or in anything it handed on. Missing after a restart until the next one.
 - `result`: `{kind, url?}` from the last line of the bot's last message, `LAZURIO-RESULT <kind> <https address>`. It is the bot's claim; the service checks it. The instructions name the kinds.
 - `report`: the end of that message, at most 4,000 characters. It may hold anything: never put it on a public page.
 
-An id that is not in the list is unknown here: never taken, or its record is already gone.
+An id that is not in the list is unknown here: never taken, or ended more than seven days ago.
 
-**Refusals** are `{error, code}`; go by `code`: `invalid` 400, `unknown` 404, `not-open` 409, `paused` 409, `bot-ambiguous` 409, `bot-missing` 410, `full` 429 (too much unfinished, or more than ten in a minute), `no-secret` and `busy` 503 (a backup or a restore), `failed` otherwise. Nothing was taken; keep the work and try later.
+**Refusals** are `{error, code}`; go by `code`: `invalid` 400, `unknown` 404, `not-open` 409, `paused` 409, `changed` 409, `bot-ambiguous` 409, `bot-missing` 410, `full` 429 (too much unfinished, or more than ten in a minute), `no-secret` and `busy` 503 (a backup or a restore), and `failed` for anything else. Nothing was taken, except that after `failed` nobody knows: keep the work and send the same id later.

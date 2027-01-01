@@ -8496,7 +8496,7 @@ const automationDestinations = createAutomationDestinations({ store, mainThread:
   cloud: CLOUD_HOME ? { owner: CLOUD_OWNER_KEY, personal: !CLOUD_TEAM, opener: (id, routine) => (routine && teamRoutines.opener(routine)) || routineOpener(id), reportFromOthers: cloudReportFromOthers, closedToAll: teamRoutines.closedToAll, opened: (threadId, person) => threadStarters.set(threadId, person ?? (threadStarters.waiting ? CLOUD_NOBODY_KEY /* the start that decides closes what has no entry */ : undefined)) } : null });
 const routineModelChecks: RoutineModelChecks = { check: (raw) => checkedModelSelection(raw), bot: (botId) => store.bot(botId), engineSwitchNeedsAsk };
 routines = new RoutineManager({
-  restartCut: restartCutStop({ dataDir: DATA_DIR, lines: (threadId) => store.activePath(threadId) }), emit: (payload) => { broadcast(payload); starterRoutineWake?.emitted(payload); }, limitResetAt: (engine) => limitClock.resetAt(engine), limitResetWarning: engine => runsOnOwnSubscription(engine) ? serverLine(appLanguage(), "server.routines.personalReset") : undefined,
+  restartCut: restartCutStop({ dataDir: DATA_DIR, lines: (threadId) => store.activePath(threadId) }), emit: (payload) => { workHeard(payload); broadcast(payload); starterRoutineWake?.emitted(payload); }, limitResetAt: (engine) => limitClock.resetAt(engine), limitResetWarning: engine => runsOnOwnSubscription(engine) ? serverLine(appLanguage(), "server.routines.personalReset") : undefined,
   checks: routineScriptChecks(proactive.checks, {
     port: PORT, begin: (threadId) => beginInternalCapabilityGeneration(threadId), revoke: revokeInternalCapabilityGeneration, release: releaseTurnResources,
     mint: mintInternalCapability, browserIntegration, bot: (id) => store.bot(id), workspaceDir, team: CLOUD_TEAM !== null, toolkits: async () => Object.keys(await composio.connectedServices(cfg)),
@@ -11424,7 +11424,7 @@ function persistMcpServers(next: Record<string, unknown>): void {
   persistMcpServerList(cfg, next, saveConfig, (name) => clearMcpBotGrants(name, store.bots, (id, patch) => store.patchBot(id, patch)));
 }
 
-import { lazurioEngines, lazurioOwnsEngines } from "./lazurio/layer.ts"; import { lazurioBrowser } from "./lazurio/browser.ts"; import { lazurioHandoffs } from "./lazurio/handoffs.ts"; import { lazurioWork } from "./lazurio/work.ts"; async function describeInstances() {
+import { lazurioEngines, lazurioOwnsEngines } from "./lazurio/layer.ts"; import { lazurioBrowser } from "./lazurio/browser.ts"; import { lazurioHandoffs } from "./lazurio/handoffs.ts"; import { lazurioWork, workHeard } from "./lazurio/work.ts"; async function describeInstances() {
   const configs = providerConfigs();
   void retryComputerEngineMove();
   const read = testedAi.read(), engines = selectableInstances(await registry.describe({ known: true, reuse: { ms: ENGINE_LIST_REUSE_MS, changed: () => broadcast({ kind: "config", ...configStatus() }) } }));
@@ -12138,7 +12138,7 @@ ROUTES.push(createDataRoutes({
   compileChart, validateVegaLite, renderer: chartRenderer,
   exportRoots: dataExportRoots,
 }));
-ROUTES.push(threadPages.routes); ROUTES.push(lazurioBrowser({ store, broadcast, viewer: viewerFor, visible: visibleTo }), lazurioWork({ webhooks, routines: () => routines!, coordinator, bots: () => store.bots, claim: () => workspaceMaintenance.request(), observe: (listener) => bus.subscribe(listener), lastMessage: (threadId, botId) => store.activePath(threadId).findLast((message) => message.role === "bot" && message.kind === "text" && (!message.from || message.from.botId === botId))?.text }));
+ROUTES.push(threadPages.routes); ROUTES.push(lazurioBrowser({ store, broadcast, viewer: viewerFor, visible: visibleTo }), lazurioWork({ dataDir: DATA_DIR, webhooks, routines: () => routines!, coordinator, bots: () => store.bots, claim: () => workspaceMaintenance.request(), observe: (listener) => bus.subscribe(listener), lastMessage: (threadId, botId) => store.activePath(threadId).findLast((message) => message.role === "bot" && message.kind === "text" && (!message.from || message.from.botId === botId))?.text }));
 ROUTES.push(createLiveRoutes({
   calls: liveCalls, deviceRevoked: (device) => { phonePush.forget(`companion:${device}`); phoneActivity.forget(`companion:${device}`); phones.forgetShared(`companion:${device}`); publishedPages.phoneRemoved(device); },
   resolveTarget: (botId, threadId) => {

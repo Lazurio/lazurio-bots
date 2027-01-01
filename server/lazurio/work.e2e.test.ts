@@ -1,7 +1,7 @@
 // Work handed over through the running server (lazurio/work.md), and the two moments a service can lose the answer: before the server
 // goes down and after it. Once the work is taken, the same id starts nothing more.
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -59,6 +59,33 @@ describe.skipIf(process.platform === "win32")("work of another service", () => {
     await start();
     expect((await ask("PUT", "/github", source)).body.paused).toBe(false);
     expect(await ask("POST", "/github", event)).toMatchObject({ status: 200, body: { duplicate: true, work: { run: ended.run, state: "ended" } } });
+  }, 120_000);
+
+  it("is still known when upstream dropped its run, and a source somebody changed starts nothing", async () => {
+    await fresh();
+    await ask("PUT", "/github", source);
+    const { body: { work: { run } } } = await ask("POST", "/github", event);
+    await until(async () => (await only())?.state === "ended", "the work never ended");
+    await down();
+    // As many later runs of the same webhook as upstream keeps: its next save drops ours, the oldest.
+    const file = join(home, "data", "routines.json"), saved = JSON.parse(readFileSync(file, "utf8")) as { runs: Array<Record<string, unknown>> }, ours = saved.runs.find((one) => one.id === run)!;
+    saved.runs = [ours, ...Array.from({ length: 2_000 }, (_, n) => ({ ...ours, id: `later-${n}`, deliveryId: `later-${n}` }))];
+    writeFileSync(file, JSON.stringify(saved));
+    await start();
+    expect((await ask("POST", "/github", { ...event, id: "another" })).status).toBe(201);
+    await until(async () => !(JSON.parse(readFileSync(file, "utf8")) as typeof saved).runs.some((one) => one.id === run), "upstream never dropped the run");
+    await down();
+    await start();
+    expect(await only()).toMatchObject({ run, state: "ended", outcome: "completed", report: expect.stringContaining("hello from fake claude") });
+    expect(await ask("POST", "/github", event)).toMatchObject({ status: 200, body: { duplicate: true, work: { run, state: "ended" } } });
+    const hook = ((await (await fetch(`${base}/api/webhooks`)).json()) as { webhooks: Array<{ id: string; name: string }> }).webhooks.find((one) => one.name === "Lazurio: github")!;
+    const patch = (body: object) => fetch(`${base}/api/webhooks/${hook.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    for (const change of [{ eventTypes: ["other"] }, { eventTypes: [], payloadFilter: { kind: "other" } }, { payloadFilter: null, delivery: "post" }]) {
+      expect((await patch(change)).status, JSON.stringify(change)).toBe(200);
+      expect(await ask("POST", "/github", { ...event, id: "third" }), JSON.stringify(change)).toMatchObject({ status: 409, body: { code: "changed" } });
+    }
+    await ask("PUT", "/github", source);
+    expect((await ask("POST", "/github", { ...event, id: "third" })).status).toBe(201);
   }, 120_000);
 
   it("survives a server killed right after it was taken, and stops when told", async () => {
