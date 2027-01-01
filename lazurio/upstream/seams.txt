@@ -1,6 +1,7 @@
 # Every file of upstream that Lazurio changes, and why. lazurio/upstream/check-seams.sh fails on any other change.
 # At most this many changed lines each: a seam calls Lazurio's own code, it does not hold any.
 # A seam stands away from lists that upstream keeps changing, its import too: between other imports it would conflict.
+companion/desktop-only-routes.ts	2	our addresses are none of upstream's phone app (shared/lazurio/browser.ts)
 scripts/mcp-base-url.ts	3	a token and a tool's request go only to the server of this data folder (server/lazurio/own-server.ts)
 server/brand.ts	2	our name instead of a trademark (shared/lazurio/name.ts)
 server/cli-ports.ts	2	a command goes only to the server of its own data folder (server/lazurio/own-server.ts)

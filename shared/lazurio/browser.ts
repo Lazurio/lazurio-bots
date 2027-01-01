@@ -58,3 +58,11 @@ export function lazurioAccountSite(url: string): boolean {
   }
   return host === "lazurio.io" || host.endsWith(".lazurio.io");
 }
+
+const NO_PHONE_APP = "Lazurio Bots have no phone app of their own: a phone opens them in its browser, signed in as on a computer";
+/** Our addresses, for upstream's list of what its phone app is refused (companion/desktop-only-routes.ts). */
+export const LAZURIO_ROUTES: Readonly<Record<string, string>> = {
+  "/api/lazurio/bots/:/browser": NO_PHONE_APP,
+  "/api/lazurio/bots/:/browser/hold": NO_PHONE_APP,
+  "/api/lazurio/bots/:/browser/release": NO_PHONE_APP,
+};

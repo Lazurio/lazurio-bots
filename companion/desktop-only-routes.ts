@@ -19,9 +19,9 @@ const DEVICE_ADMIN = "Paired-device management stays on the host, so a lost phon
 const COMPANION_NOTICE = "Sent by the companion itself, never by a device";
 const BOT_TOOLS = "A bot's own tools calling the harness during a turn; no person or device calls these";
 const TEST_HOOKS = "Test hooks only";
-const NOT_A_ROUTE = "Not a route of this server: another program's API that the server calls (Ollama, dweb, OpenCode, OpenRouter)";
+import { LAZURIO_ROUTES } from "../shared/lazurio/browser.ts"; const NOT_A_ROUTE = "Not a route of this server: another program's API that the server calls (Ollama, dweb, OpenCode, OpenRouter)";
 
-export const DESKTOP_ONLY: Readonly<Record<string, string>> = {
+export const DESKTOP_ONLY: Readonly<Record<string, string>> = { ...LAZURIO_ROUTES,
   "/api/me": TEAM_CLOUD,
   "/api/me/welcome": TEAM_CLOUD,
   "/api/customers": "Self-hosted SDK customer administration",

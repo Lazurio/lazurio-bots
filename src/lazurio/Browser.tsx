@@ -1,7 +1,7 @@
 // The ways into a bot's panel of the Environment's browser, taken over from Lazurio's older MausBot (DEV-6673; root decisions
 // 0191 and 0195). A plain click on a link to a tab of this Environment's view opens the panel on it, and the bot then holds it.
 // The panel opens by itself, where it sits beside the chat, on a tab the bot has just opened. Its tabs are in BrowserPanel.tsx.
-import { useCallback, useEffect } from "react";
+import { lazy, Suspense, useCallback, useEffect } from "react";
 
 import {
   botBrowserStrip,
@@ -14,7 +14,6 @@ import {
 } from "./browser-panel";
 import { api, type Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-select";
-import { LazurioBrowserPanel } from "./BrowserPanel";
 
 /** Opens the bot's panel on its browser, on `tabId` when given. */
 export function useOpenBrowserTab(botId: string) {
@@ -74,8 +73,11 @@ export function useLazurioBrowserPanel(botIds: readonly string[]): void {
   }, [announced, key, open]);
 }
 
+/** The panel holds files, routines and data too, so the first load of the app leaves it out. */
+const LazurioBrowserPanel = lazy(() => import("./BrowserPanel").then((module) => ({ default: module.LazurioBrowserPanel })));
+
 /** Stands beside the panel in the app: the panel of the bot in view when it is open, and what opens it. */
 export function LazurioBrowser({ bot, botIds, open }: { bot: Bot | null | undefined; botIds: readonly string[]; open: boolean }) {
   useLazurioBrowserPanel(botIds);
-  return open && bot ? <LazurioBrowserPanel key={`computer:${bot.id}`} bot={bot} /> : null;
+  return open && bot ? <Suspense fallback={null}><LazurioBrowserPanel key={`computer:${bot.id}`} bot={bot} /></Suspense> : null;
 }

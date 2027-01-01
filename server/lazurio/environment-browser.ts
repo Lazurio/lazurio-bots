@@ -174,7 +174,7 @@ export interface EnvironmentBrowser {
 function defaultRunLazurio(env: Readonly<Record<string, string | undefined>>) {
   const binary = join(env.HOME || homedir(), ".local", "bin", "lazurio");
   return (args: readonly string[], timeoutMs: number) => new Promise<LazurioRun>((resolve) => {
-    execFile(binary, [...args], { env: { ...env }, timeout: timeoutMs, encoding: "utf8", maxBuffer: 1 << 20 }, (error, stdout) => {
+    execFile(binary, [...args], { env: { ...env }, timeout: timeoutMs, encoding: "utf8", maxBuffer: 1 << 20, windowsHide: true }, (error, stdout) => {
       const code = error == null ? 0 : typeof error.code === "number" ? error.code : -1;
       resolve({ code, stdout: String(stdout ?? "") });
     });
