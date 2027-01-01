@@ -1,0 +1,397 @@
+name: Lazurio Bots release
+
+# Dispatched by hand from main. A version is X.Y.Z-lazurio.N, where X.Y.Z is the upstream release main stands on (the last row of the table in
+# UPSTREAM.md). Each version is built once:
+# - preview: builds and tries the archive, waits for an independent approval in the lazurio-bots-release environment, then attests it, creates
+#   the tag bots-v<version> and publishes an immutable GitHub pre-release that is never the latest.
+# - stable: builds nothing. Checks the published pre-release and its archive, waits for another approval, then marks that same release as
+#   stable and latest.
+# Nothing is ever overwritten. How to release, and what has to be set once: lazurio/release/README.md. The same shape as Lazurio Chat's.
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: preview builds and publishes a pre-release, stable marks a published pre-release as stable
+        required: true
+        type: choice
+        options: [preview, stable]
+      version:
+        description: X.Y.Z-lazurio.N on the upstream release main stands on (tag bots-v<version>)
+        required: true
+        type: string
+      source_sha:
+        description: "Exact 40-character commit. preview: the tip of main; stable: the commit of the pre-release"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: none
+
+concurrency:
+  group: lazurio-bots-release
+  cancel-in-progress: false
+
+# The reviewer reads the first run step's environment from the verify job log.
+env:
+  VERSION: ${{ inputs.version }}
+  CHANNEL: ${{ inputs.channel }}
+  SOURCE_SHA: ${{ inputs.source_sha }}
+
+jobs:
+  verify:
+    name: Verify source and version
+    if: >-
+      github.repository == 'Lazurio/lazurio-bots' &&
+      github.repository_id == '1517146201' && github.repository_owner_id == '309688040' &&
+      github.event.repository.visibility == 'public' &&
+      github.ref == 'refs/heads/main' &&
+      (inputs.channel == 'stable' || inputs.source_sha == github.sha)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      attestations: read
+    outputs:
+      upstream_tag: ${{ steps.upstream.outputs.tag }}
+      upstream_sha: ${{ steps.upstream.outputs.sha }}
+    steps:
+      - name: Match the dispatch to the reviewed source record
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_WORKFLOW_REF" = 'Lazurio/lazurio-bots/.github/workflows/lazurio-release.yml@refs/heads/main'
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-lazurio\.[1-9][0-9]*$ ]]
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          if [[ "$CHANNEL" == preview ]]; then test "$SOURCE_SHA" = "$GITHUB_SHA"; else test "$CHANNEL" = stable; fi
+      - &check_source
+        name: Require current main and a new version
+        if: inputs.channel == 'preview'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$SOURCE_SHA"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/tags?per_page=100" --jq '.[].name' > "$RUNNER_TEMP/prior"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' >> "$RUNNER_TEMP/prior"
+          while IFS= read -r previous; do
+            [[ -z "$previous" ]] && continue
+            [[ "$previous" == bots-v* ]] || continue
+            [[ "$previous" =~ ^bots-v[0-9]+\.[0-9]+\.[0-9]+-lazurio\.[1-9][0-9]*$ ]]
+            test "$previous" != "bots-v$VERSION"
+            printf '%s\n' "$previous" "bots-v$VERSION" | sort -VC
+          done < "$RUNNER_TEMP/prior"
+      - &check_release
+        name: Require the published pre-release
+        if: inputs.channel == 'stable'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: bots-v${{ inputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" \
+            --jq 'select(.draft == false and .prerelease == true and .immutable == true) | .tag_name' \
+            | grep -Fx "$TAG"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$SOURCE_SHA"
+          # A pre-release is never latest, so the tags always differ.
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '[.[] | select(.draft == false and .prerelease == false)][0].tag_name // empty')
+          [[ -z "$latest" ]] || printf '%s\n' "$latest" "$TAG" | sort -VC
+      - name: Verify the published archive and its evidence
+        if: inputs.channel == 'stable'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: bots-v${{ inputs.version }}
+          ASSET: lazurio-bots-${{ inputs.version }}-linux-x64.tar.gz
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/published"
+          cd "$RUNNER_TEMP/published"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY"
+          sha256sum --check SHA256SUMS
+          digest=$(sha256sum "$ASSET" | cut -d' ' -f1)
+          bytes=$(stat -c %s "$ASSET")
+          gh attestation verify "$ASSET" --repo "$GITHUB_REPOSITORY" --source-digest "$SOURCE_SHA" \
+            --source-ref refs/heads/main --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/lazurio-release.yml"
+          jq -e --arg source "$SOURCE_SHA" --arg tag "$TAG" --arg version "$VERSION" \
+            --arg upstream_tag "v${VERSION%-lazurio.*}" --arg asset "$ASSET" --arg sha256 "$digest" --argjson bytes "$bytes" \
+            '.source.commit == $source and .source.tag == $tag and .source.version == $version
+              and .source.upstream_release == $upstream_tag
+              and .artifact.archives == [{name: $asset, sha256: $sha256, bytes: $bytes}]' release-evidence.json
+          printf '%s %s %s bytes %s\n' "$SOURCE_SHA" "$ASSET" "$bytes" "$digest" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: inputs.channel == 'preview'
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      # The row names what was imported; anyone can repeat it with lazurio/upstream/import.sh. The branch `upstream` holds it, unchanged.
+      - name: Require the upstream release main stands on
+        id: upstream
+        if: inputs.channel == 'preview'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          row=$(grep -E '^\| v[0-9]+\.[0-9]+\.[0-9]+ \|' UPSTREAM.md | tail -1)
+          tag=$(cut -d'|' -f2 <<< "$row" | tr -d ' `') sha=$(cut -d'|' -f3 <<< "$row" | tr -d ' `')
+          test "$tag" = "v${VERSION%-lazurio.*}"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git ls-remote https://github.com/milind-soni/OpenMausBot.git "refs/tags/$tag" "refs/tags/$tag^{}" | tail -1 | cut -f1)" = "$sha"
+          imported=$(git log -1 --format=%H --grep="^Upstream-Tag: $tag\$" origin/upstream)
+          git merge-base --is-ancestor "$imported" "$SOURCE_SHA"
+          bash lazurio/upstream/check-seams.sh "$imported"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  build:
+    if: inputs.channel == 'preview'
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env: &package
+      ASSET: lazurio-bots-${{ inputs.version }}-linux-x64.tar.gz
+      TAG: bots-v${{ inputs.version }}
+      GH_REPO: Lazurio/lazurio-bots
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      sha256: ${{ steps.tested.outputs.sha256 }}
+      bytes: ${{ steps.tested.outputs.bytes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Build and try the archive
+        id: tested
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          pnpm install --frozen-lockfile
+          bash lazurio/release/archive.sh "$VERSION" release-archive
+          digest=$(sha256sum "release-archive/$ASSET" | cut -d' ' -f1)
+          bytes=$(stat -c %s "release-archive/$ASSET")
+          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
+          echo "bytes=$bytes" >> "$GITHUB_OUTPUT"
+          printf '%s %s %s bytes %s\n' "$SOURCE_SHA" "$ASSET" "$bytes" "$digest" >> "$GITHUB_STEP_SUMMARY"
+      - id: upload
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: linux-x64
+          path: release-archive/${{ env.ASSET }}
+          if-no-files-found: error
+
+  publish:
+    if: inputs.channel == 'preview'
+    needs: [verify, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: lazurio-bots-release
+    env: *package
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
+    steps:
+      - &check_control
+        name: Require protected release configuration
+        env:
+          RELEASE_CONTROL: ${{ vars.LAZURIO_BOTS_RELEASE_CONTROL }}
+          APP_ID: ${{ vars.LAZURIO_RELEASE_APP_ID }}
+          APP_KEY_PRESENT: ${{ secrets.LAZURIO_RELEASE_APP_PRIVATE_KEY != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RELEASE_CONTROL" = reviewed-v1
+          [[ "$APP_ID" =~ ^[1-9][0-9]*$ ]]
+          test "$APP_KEY_PRESENT" = true
+      - name: Require the output of the build
+        env:
+          ARTIFACT: ${{ needs.build.outputs.artifact }}
+          TESTED_BYTES: ${{ needs.build.outputs.bytes }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT" =~ ^[1-9][0-9]*$ ]]
+          [[ "$TESTED_BYTES" =~ ^[1-9][0-9]*$ ]]
+      - *check_source
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+          path: release-archive
+      - name: Match the only archive to the tested digest
+        working-directory: release-archive
+        env:
+          TESTED_SHA256: ${{ needs.build.outputs.sha256 }}
+          TESTED_BYTES: ${{ needs.build.outputs.bytes }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s dotglob nullglob
+          files=(*)
+          test "${#files[@]}" = 1
+          test "${files[0]}" = "$ASSET"
+          test -s "$ASSET"
+          test -f "$ASSET"
+          test ! -L "$ASSET"
+          test "$(stat -c %s "$ASSET")" = "$TESTED_BYTES"
+          [[ "$TESTED_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  %s\n' "$TESTED_SHA256" "$ASSET" > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - id: attest_linux
+        name: Attest the linux-x64 archive
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: release-archive/${{ env.ASSET }}
+      - name: Verify the publisher and exact source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh attestation verify "release-archive/$ASSET" --repo "$GH_REPO" --source-digest "$SOURCE_SHA" \
+            --source-ref refs/heads/main --signer-workflow "$GH_REPO/.github/workflows/lazurio-release.yml"
+      - name: Assemble release notes and evidence
+        working-directory: release-archive
+        env:
+          TESTED_SHA256: ${{ needs.build.outputs.sha256 }}
+          TESTED_BYTES: ${{ needs.build.outputs.bytes }}
+          UPSTREAM_TAG: ${{ needs.verify.outputs.upstream_tag }}
+          UPSTREAM_SHA: ${{ needs.verify.outputs.upstream_sha }}
+          LINUX_ATTESTATION: ${{ steps.attest_linux.outputs.attestation-url }}
+          RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$LINUX_ATTESTATION"
+          jq -n --sort-keys \
+            --arg repository "https://github.com/$GH_REPO" \
+            --arg source "$SOURCE_SHA" \
+            --arg tag "$TAG" \
+            --arg version "$VERSION" \
+            --arg upstream_tag "$UPSTREAM_TAG" \
+            --arg upstream_sha "$UPSTREAM_SHA" \
+            --arg asset "$ASSET" \
+            --arg sha256 "$TESTED_SHA256" \
+            --argjson bytes "$TESTED_BYTES" \
+            --arg linux_attestation "$LINUX_ATTESTATION" \
+            --arg run "$RUN_URL" \
+            '{
+              schema_version: "lazurio-bots.release.v1",
+              source: {
+                repository: $repository,
+                commit: $source,
+                tag: $tag,
+                version: $version,
+                upstream_repository: "https://github.com/milind-soni/OpenMausBot",
+                upstream_release: $upstream_tag,
+                upstream_base: $upstream_sha
+              },
+              artifact: {
+                archives: [{name: $asset, sha256: $sha256, bytes: $bytes}],
+                checksums: "SHA256SUMS"
+              },
+              validation: {
+                workflow_run: $run,
+                archive_attestations: {
+                  "linux-x64": $linux_attestation
+                }
+              }
+            }' > release-evidence.json
+
+          {
+            echo "Lazurio Bots (Beta) ($TAG), built on the OpenMausBot $UPSTREAM_TAG source code"
+            echo "(not affiliated with or endorsed by its authors)."
+            echo
+            echo "This version is built once. It starts as a GitHub pre-release for testing. Only the same"
+            echo "release, with the same archive, is later marked as stable."
+            echo
+            echo "- Source: \`$SOURCE_SHA\`"
+            echo "- Upstream base: \`$UPSTREAM_TAG\` at \`$UPSTREAM_SHA\`"
+            echo "- Asset: \`$ASSET\` ($TESTED_BYTES bytes, SHA-256 \`$TESTED_SHA256\`)"
+            echo "- linux-x64 archive attestation: $LINUX_ATTESTATION"
+            echo "- Workflow run: $RUN_URL"
+            echo
+            echo "Source code: https://github.com/$GH_REPO/tree/$SOURCE_SHA. Apache License 2.0,"
+            echo "see LICENSE and LICENSES/ in the archive and LICENSING.md in the source."
+          } > "$RUNNER_TEMP/RELEASE_NOTES.md"
+      - &publisher
+        id: publisher
+        name: Mint the release App token
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ vars.LAZURIO_RELEASE_APP_ID }}
+          private-key: ${{ secrets.LAZURIO_RELEASE_APP_PRIVATE_KEY }}
+          owner: Lazurio
+          repositories: lazurio-bots
+          permission-contents: write
+      - name: Create a new tag and release without replacing existing assets
+        working-directory: release-archive
+        env:
+          GH_TOKEN: ${{ steps.publisher.outputs.token }}
+          TESTED_SHA256: ${{ needs.build.outputs.sha256 }}
+          TESTED_BYTES: ${{ needs.build.outputs.bytes }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(stat -c %s "$ASSET")" = "$TESTED_BYTES"
+          printf '%s  %s\n' "$TESTED_SHA256" "$ASSET" | cmp - SHA256SUMS
+          sha256sum --check SHA256SUMS
+          test "$(gh api "repos/$GH_REPO/branches/main" --jq .commit.sha)" = "$SOURCE_SHA"
+          gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$SOURCE_SHA" > /dev/null
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE_SHA"
+          gh release create "$TAG" \
+            --repo "$GH_REPO" \
+            --verify-tag \
+            --title "Lazurio Bots (Beta) $TAG" \
+            --notes-file "$RUNNER_TEMP/RELEASE_NOTES.md" \
+            --prerelease --latest=false \
+            "$ASSET" SHA256SUMS release-evidence.json
+          test "$(gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '[.draft, .prerelease, .immutable] | @tsv')" = $'false\ttrue\ttrue'
+          latest_status=$(curl -sS -o "$RUNNER_TEMP/latest.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GH_REPO/releases/latest")
+          if [[ "$latest_status" == 200 ]]; then
+            test "$(jq -r .tag_name "$RUNNER_TEMP/latest.json")" != "$TAG"
+          else
+            test "$latest_status" = 404
+          fi
+
+  promote:
+    name: Mark the pre-release as stable
+    if: inputs.channel == 'stable'
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: lazurio-bots-release
+    steps:
+      - *check_control
+      - *check_release
+      - *publisher
+      - name: Mark the same release as stable and latest
+        env:
+          GH_TOKEN: ${{ steps.publisher.outputs.token }}
+          TAG: bots-v${{ inputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '[.draft, .prerelease, .immutable] | @tsv')" = $'false\tfalse\ttrue'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$SOURCE_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$TAG"
