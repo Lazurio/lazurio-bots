@@ -189,7 +189,7 @@ function matcher(table: Readonly<Record<string, LanguageWords>>): (text: string 
 }
 
 /** True when a label or title names a final, can't-undo action in any language this app ships. */
-export const namesFinalAction = matcher(FINAL_ACTIONS);
+import { withCzech } from "../lazurio/czech.ts"; export const namesFinalAction = matcher(withCzech(FINAL_ACTIONS, "final"));
 
 /** True when a field's label says it holds a password, PIN, code or card number in any language this app ships. */
-export const namesSecret = matcher(SECRET_FIELDS);
+export const namesSecret = matcher(withCzech(SECRET_FIELDS, "secret"));

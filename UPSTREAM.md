@@ -32,6 +32,9 @@ It imports, merges, builds and checks, and stops at the first thing that needs a
   to `shared/lazurio/areas.ts`. Then `surface.mjs --write` records the decision.
 - **`off`** names what answers although it should not.
 
+Last it lists the texts the release added or changed where we have Czech (`lazurio/upstream/czech.mjs`). Nothing waits for them: until they
+are in `src/lazurio/cs.json` or `server/lazurio/cs.json` they read in English. Translate them before customers get the release.
+
 `announcements/thread-rows.json` on upstream's `main` is its emergency brake for how conversations are stored. We do not follow
 it on our own: when it names a version we run, the next takeover or a fix of ours answers it.
 

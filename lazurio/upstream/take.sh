@@ -49,4 +49,7 @@ for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
 [ "$failed" = 0 ] || { echo "take: settle what failed above and run this again" >&2; exit 1; }
 # By itself: times of a busy computer are worthless.
 step history node lazurio/check-long-history.mjs
+# What people will read in English until somebody translates it. It holds nothing up.
+node lazurio/upstream/czech.mjs upstream^ | tee "$out/czech" | tail -1
+cp "$out/czech" "lazurio/upstream/takeovers/$tag.czech.txt" && echo "take: the texts are in lazurio/upstream/takeovers/$tag.czech.txt; translate them and delete that file"
 echo "take: $tag is merged and proven here. Upstream's own suite runs in CI (lazurio-ci.yml)."

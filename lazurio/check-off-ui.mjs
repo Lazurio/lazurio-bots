@@ -50,19 +50,27 @@ const inPage = `(() => {
   // Beside the screen counts as in sight only in a strip that scrolls there, never in a list slid out of view.
   const within = (r) => r !== undefined && r.right > 0 && r.left < innerWidth;
   const shown = (el) => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 1 && r.height > 1 && (within(r) || within(el.closest("[role=tablist],[class*=overflow-x-auto],[class*=overflow-x-scroll]")?.getBoundingClientRect())) && s.visibility !== "hidden" && s.display !== "none" && !el.disabled && el.getAttribute("aria-disabled") !== "true"; };
-  const name = (el) => (el.getAttribute("aria-label") || el.innerText || el.getAttribute("title") || "").replace(/\\s+/g, " ").trim().slice(0, 80);
+  const name = (el) => (el.getAttribute("aria-label") || el.innerText || el.getAttribute("title") || "").replace(/[\\u2060-\\u2064]/g, "").replace(/\\s+/g, " ").trim().slice(0, 80);
   const top = () => [...document.querySelectorAll("[role=menu],[role=dialog],[role=alertdialog]")].filter((el) => shown(el)).pop();
   // Where a control stands: the menu or dialog on top by its name, its heading or its first item. The same control there is tried once.
   window.__place = () => { const el = top(); if (!el) return ""; const by = el.getAttribute("aria-labelledby"); return name(el.getAttribute("aria-label") ? el : (by && document.getElementById(by.split(" ")[0])) || el.querySelector("h1,h2,h3,[role=menuitem],button") || el); };
   // A sign-in or a key belongs to the Environment, so no field for one may be in sight.
   // The password a person makes up for a backup of their own signs nobody in anywhere.
   window.__fields = () => [...document.querySelectorAll("input[type=password],[data-key-row],[data-key-input],[data-code-paste],[data-redirect-paste],[data-engine-setup-api-key],[data-no-engines-api-keys]")].filter((el) => shown(el) && !el.closest("#backup-export")).map((el) => el.getAttribute("aria-label") || el.innerText?.slice(0, 60) || el.placeholder || el.tagName);
+  // The keys of the texts in sight, in a build that marks them (src/lazurio/words.ts).
+  window.__words = () => { const found = new Set(), read = (text) => { for (const [, code] of (text ?? "").matchAll(/\\u2060([\\u2061-\\u2064]+)\\u2060/g)) found.add(code.match(/.{4}/g).map((four) => String.fromCharCode([...four].reduce((sum, one) => sum * 4 + one.charCodeAt(0) - 0x2061, 0))).join("")); };
+    for (const el of document.querySelectorAll("body *")) { const own = [...el.childNodes].some((node) => node.nodeType === 3 && node.data.includes("\\u2060")), said = ["aria-label", "title", "placeholder", "alt", "aria-description"].filter((name) => el.getAttribute(name)?.includes("\\u2060"));
+      if ((own || said.length) && shown(el)) { for (const node of own ? el.childNodes : []) if (node.nodeType === 3) read(node.data); for (const name of said) read(el.getAttribute(name)); } }
+    return [...found]; };
   window.__controls = () => [...(top() ?? document).querySelectorAll("button,[role=menuitem],[role=tab],[role=switch],a[href]")].filter(shown)
     .map((el) => { const card = el.closest("[data-settings-block]"); return { el, key: (card ? card.dataset.settingsBlock + " > " : "") + name(el) }; }).filter((c) => !/^$|> $/.test(c.key));
   window.__spot = (key) => { const c = window.__controls().find((c) => c.key === key); if (!c) return null; if (c.el.tagName === "A") c.el.addEventListener("click", (e) => e.preventDefault(), { once: true });
     c.el.scrollIntoView({ block: "nearest", inline: "nearest" }); const r = c.el.getBoundingClientRect(); window.__asked.length = 0; return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
 })()`;
 
+/** With --words it also lists every text that was in sight and has no Czech (src/lazurio/cs.json); that holds nothing up. It needs a build made with
+ * VITE_LAZURIO_MARKED=1, whose texts carry their keys; --words=<file> writes down all that were seen. */
+const wordsTo = process.argv.find((arg) => /^--words(=|$)/.test(arg))?.slice("--words=".length), visible = new Set();
 /** What the page asked of anybody but its own server: an Environment's people are nobody else's business. */
 const strangers = new Set();
 const connect = async (address) => { const socket = new WebSocket(address); await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail; }); return socket; };
@@ -95,7 +103,8 @@ async function tab() {
   /** The page has settled once nothing it asked for is under way and what is in sight has stopped changing and moving, seen by the page itself: a busy machine is slow to draw. */
   const settle = async () => { let last = "", same = 0; for (let i = 0; i < 100 && same < 2; i++) {
     await wait(120); const now = await run("new Promise((done) => { const see = () => done(JSON.stringify(window.__controls?.().map((c) => [c.key, Math.round(c.el.getBoundingClientRect().left)]) ?? [])); requestAnimationFrame(() => requestIdleCallback(see, { timeout: 2000 })); setTimeout(see, 3000); })");
-    same = quiet() && now && now !== "[]" && now === last ? same + 1 : 0; last = now; } };
+    same = quiet() && now && now !== "[]" && now === last ? same + 1 : 0; last = now; }
+    if (wordsTo !== undefined) for (const key of await run("window.__words()") ?? []) visible.add(key); };
   const open = async (path) => {
     // A machine that changes its network under way interrupts a load; the load is asked for again.
     for (let i = 0; ; i++) {
@@ -194,6 +203,10 @@ try {
 } finally {
   browser.kill(); server.kill(); await wait(500); rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
+const czech = JSON.parse(readFileSync(join(root, "src/lazurio/cs.json"), "utf8")), english = wordsTo === undefined ? [] : [...visible].filter((key) => !(key in czech)).sort();
+if (wordsTo) writeFileSync(wordsTo, JSON.stringify([...visible].sort(), null, 1));
+for (const key of english) console.error(`NO CZECH  ${key}  ${words[key] ?? ""}`);
+if (wordsTo !== undefined) { console.log(`${visible.size} texts were in sight, ${english.length} of them without Czech`); if (!visible.size) console.error("no text carries its key: build the interface with VITE_LAZURIO_MARKED=1"); }
 if (list) for (const line of met.sort()) console.log(line);
 for (const path of missed) console.log(`gone before it was tried  ${path}`);
 // A check that did not get into Settings proves nothing about them.
@@ -211,4 +224,4 @@ console.log(`${met.length} controls tried, ${missed.length} gone before that, ${
 for (const url of strangers) console.error(`ASKED A STRANGER  ${url}`);
 const blind = missed.length > Math.max(10, met.length * 0.03);
 if (blind) console.error("TOO MUCH WAS NOT TRIED  run it again on a quieter machine");
-process.exit(dead.size || unseen.length || shut.size || strangers.size || blind ? 1 : 0);
+process.exit(dead.size || unseen.length || shut.size || strangers.size || blind || wordsTo !== undefined && !visible.size ? 1 : 0);
