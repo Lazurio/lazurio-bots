@@ -1,7 +1,7 @@
 // Lazurio overlay (DEV-6673; root decision 0191 points 13, 34 and 36–43, 0195 points 13–15): the
 // state of MausBot's right panel, Prohlížeč, which shows a bot's tabs in the Environment browser
 // through the Platform's view, as a T3 Code thread's right panel does. The server's answer
-// (`GET /api/bots/<bot>/browser`) is the one truth about the strip; this module keeps the last
+// (`GET /api/bots/<bot>/lazurio-browser`) is the one truth about the strip; this module keeps the last
 // answer per bot, the person's holds and releases on their way, the tab a link, a sign-in or the
 // bot's new window asked the panel to show, and the panel's views and words.
 import { useSyncExternalStore } from "react";
@@ -176,6 +176,16 @@ export function requestBrowserTab(botId: string, tabId: string): void {
   change({ ...state, requests: new Map(state.requests).set(botId, { tabId, nonce }), panelBotId: botId });
 }
 
+/** The next opening of the panel in a room is this member's, wherever they left it. */
+export function askForBrowserPanel(botId: string): void {
+  if (state.panelBotId !== botId) change({ ...state, panelBotId: botId });
+}
+
+/** The panel closed: a room opens it again only for the member somebody asks for next. */
+export function forgetBrowserPanelBot(): void {
+  if (state.panelBotId !== null) change({ ...state, panelBotId: null });
+}
+
 /** The server said the bot's session newly bound a tab: a chat that shows the bot opens its panel on it. */
 export function announceBotBrowserTab(botId: string, tabId: string): void {
   nonce += 1;
@@ -298,8 +308,6 @@ export async function releaseBotTab(botId: string, tabId: string, api: Api): Pro
     markReleasing(botId, tabId, false);
   }
 }
-
-/** The sign-in cards that already opened the panel once in this page. */
 
 /** Takes the one frame of the event stream that is ours. */
 export function lazurioFrame(frame: { kind: string }): boolean {

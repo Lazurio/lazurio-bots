@@ -40,6 +40,12 @@ export interface BotBrowserTabRequest {
   tabId: string;
 }
 
+/** What a card that hands a step to the person (upstream's request_sign_in) carries here besides upstream's fields: the bot's tab at
+ * that moment. None for a page with a Lazurio account, which the person opens in their own browser. */
+export interface BrowserHandoff {
+  tab?: string;
+}
+
 /** The event a tab the bot's session newly bound sends (`/api/events`): the person's panel opens on it. */
 export const BOT_BROWSER_TAB_EVENT = "lazurio-browser-tab";
 

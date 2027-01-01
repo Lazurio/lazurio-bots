@@ -7,7 +7,7 @@
 // server's answer, read while the browser is in view. Where the Environment declares no browser,
 // the view says so. The panel's other views are upstream's: the bot's files and worktree, and in
 // Advanced its routines and data.
-import { createElement, lazy, Suspense, useEffect, useRef, useState } from "react";
+import { createElement, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { CalendarClock, Database, ExternalLink, FolderOpen, Globe, Loader2, Plus, X, type LucideIcon } from "lucide-react";
 
 import { acceptViewMessage, browserTimes, newTabEventName, viewFrameAttributes } from "../../lazurio/browser-contract/pure.js";
@@ -276,13 +276,21 @@ function BotBrowser({ botId, requested, onView }: {
   const [notice, setNotice] = useState<Notice | null>(null);
   const frames = useRef(new Map<string, HTMLIFrameElement>());
   const newTabCount = useRef(0);
+  /** The last reading failed; each new attempt reads at once. */
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    const read = () => void fetchBotBrowserStrip(botId, api).catch(() => null);
+    let alive = true;
+    // An answer that is no strip is a failure too. Once there is a strip it stays in view, and the next reading brings it up to date.
+    const read = () => void fetchBotBrowserStrip(botId, api).then((answer) => answer !== null, () => false).then((ok) => { if (alive) setFailed(!ok); });
     read();
     const timer = setInterval(read, browserTimes.overviewEveryMs);
-    return () => clearInterval(timer);
-  }, [botId]);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [botId, attempt]);
 
   useEffect(() => {
     if (!notice) return;
@@ -389,6 +397,15 @@ function BotBrowser({ botId, requested, onView }: {
     void hold(choice.tabId);
   };
 
+  if (strip === undefined && failed) {
+    return (
+      <PanelNotice title={words.failedTitle} body={words.failedBody} testId="browser-failed">
+        <button type="button" onClick={() => { setFailed(false); setAttempt((count) => count + 1); }} className="mt-1 rounded-lg bg-control px-3 py-1.5 text-[13px] font-medium text-ink hover:bg-raised-hover">
+          {words.retry}
+        </button>
+      </PanelNotice>
+    );
+  }
   if (strip === undefined) {
     return (
       <div className="flex flex-1 items-center justify-center gap-2 text-[13px] text-ink-secondary" role="status">
@@ -547,12 +564,13 @@ function NewTab({ strip, filesLabel, onChoice }: { strip: string; filesLabel: st
   });
 }
 
-function PanelNotice({ title, body, testId }: { title: string; body: string; testId: string }) {
+function PanelNotice({ title, body, testId, children }: { title: string; body: string; testId: string; children?: ReactNode }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-2 px-8 text-center" data-testid={testId}>
+    <div role="status" className="flex flex-1 flex-col items-center justify-center gap-2 px-8 text-center" data-testid={testId}>
       <Globe size={22} className="text-ink-secondary" aria-hidden="true" />
       <div className="text-[14px] font-medium text-ink">{title}</div>
       <p className="max-w-sm text-[13px] leading-snug text-ink-secondary">{body}</p>
+      {children}
     </div>
   );
 }

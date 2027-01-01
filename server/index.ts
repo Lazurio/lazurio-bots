@@ -11140,7 +11140,7 @@ function signInPlace(bot: BotRecord, threadId: string): Surface | null {
   return store.taskByThread(bot.id, threadId)?.surface ?? parseSurface(bot.computer) ?? null;
 }
 
-const handoffRequests = createHandoffRequests({
+const handoffRequests = lazurioHandoffs(createHandoffRequests, {
   store, owner: connectorThread, place: signInPlace, browserOn: (bot) => builtInBrowserEnabled(cfg) && bot.browser !== false, signInCards: signInCardsSince, botOf: (threadId) => store.botByThread(threadId)?.id ?? null,
   savedLoginFor: async (botId, site) => { try { const host = new URL(site).hostname.toLowerCase(); return (await botLogins.candidates(botId, host, site)).length > 0; } catch { return false; } },
   computer: (bot, threadId) => { const surface = store.taskByThread(bot.id, threadId)?.surface ?? parseSurface(bot.computer) ?? null; return surface === "browser" ? null : surface; },
@@ -11424,7 +11424,7 @@ function persistMcpServers(next: Record<string, unknown>): void {
   persistMcpServerList(cfg, next, saveConfig, (name) => clearMcpBotGrants(name, store.bots, (id, patch) => store.patchBot(id, patch)));
 }
 
-import { lazurioEngines, lazurioOwnsEngines } from "./lazurio/layer.ts"; import { lazurioBrowser } from "./lazurio/browser.ts"; async function describeInstances() {
+import { lazurioEngines, lazurioOwnsEngines } from "./lazurio/layer.ts"; import { lazurioBrowser } from "./lazurio/browser.ts"; import { lazurioHandoffs } from "./lazurio/handoffs.ts"; async function describeInstances() {
   const configs = providerConfigs();
   void retryComputerEngineMove();
   const read = testedAi.read(), engines = selectableInstances(await registry.describe({ known: true, reuse: { ms: ENGINE_LIST_REUSE_MS, changed: () => broadcast({ kind: "config", ...configStatus() }) } }));

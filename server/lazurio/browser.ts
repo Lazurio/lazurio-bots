@@ -6,7 +6,7 @@ import type { Viewer, VisibleSet } from "../bot-visibility.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
 import { createLazurioBrowserRoutes, stripAudienceOf } from "./browser-routes.ts";
-import { startEnvironmentBrowser, type StripBot, type StripChange } from "./environment-browser.ts";
+import { environmentBrowser, startEnvironmentBrowser, type StripBot, type StripChange } from "./environment-browser.ts";
 
 export function lazurioBrowser(deps: {
   store: { readonly bots: readonly StripBot[]; bot(id: string): StripBot | null | undefined; onChange(listener: (change: StripChange) => void): () => void };
@@ -18,6 +18,7 @@ export function lazurioBrowser(deps: {
   const { store } = deps;
   const browser = startEnvironmentBrowser({ env: process.env, bots: () => store.bots, onChange: (listener) => store.onChange(listener),
     onNewTab: (botId, tabId) => deps.broadcast({ kind: BOT_BROWSER_TAB_EVENT, botId, tabId }) });
+  environmentBrowser.running = browser;
   return createLazurioBrowserRoutes({ browser, liveBot: (id) => { const bot = store.bot(id); return Boolean(bot && !bot.hidden); },
     audience: (auth) => { const viewer = deps.viewer(auth); return stripAudienceOf(viewer, deps.visible(viewer)); } });
 }

@@ -57,7 +57,7 @@ import {
   targetIdOf,
   viewAddressOf,
 } from "../../lazurio/browser-contract/pure.js";
-import { lazurioAccountSite, type BotBrowserHolder, type BotBrowserStrip } from "../../shared/lazurio/browser.ts";
+import type { BotBrowserHolder, BotBrowserStrip } from "../../shared/lazurio/browser.ts";
 
 /** The Platform release whose contract module MausBot vendored (lazurio/browser-contract/provenance.json),
  * which every holder file it writes names (F50 point 3). */
@@ -73,8 +73,8 @@ const DIGEST_LENGTH = 32;
 export const MAX_BOT_TABS = 128;
 const LINK_CHECK_MS = 10_000;
 const DONE_MS = 15_000;
-/** What the running server last heard from the Platform, for a bot's instructions; null until it has asked. */
-export const environmentBrowser: { declared: boolean | null } = { declared: null };
+/** What the running server last heard from the Platform, for a bot's instructions (null until it has asked), and the strips it keeps. */
+export const environmentBrowser: { declared: boolean | null; running: Pick<EnvironmentBrowser, "declared" | "sync" | "boundTab"> | null } = { declared: null, running: null };
 
 /** How long a declaration of the Environment browser (or its absence) is believed. */
 const DECLARATION_TTL_MS = 60_000;
@@ -163,9 +163,6 @@ export interface EnvironmentBrowser {
   release(botId: string, tabId: string, audience: StripAudience): Promise<BotBrowserStrip | { refused: BotTabRefusal }>;
   /** The tab the bot's session worked in at the last reconciliation, when its strip holds it; null otherwise. */
   boundTab(botId: string): string | null;
-  /** What a sign-in card the bot asks for in the Environment browser names: the bot's tab, on which the person's
-   * panel opens; nothing for a Lazurio account, which the person signs in to in their own browser (0191 point 36). */
-  signInTab(botId: string, url: string): { tab?: string };
   /** One reconciliation of every bot's strip; resolves once it is done. */
   sync(): Promise<void>;
   stop(): Promise<void>;
@@ -445,10 +442,6 @@ export function startEnvironmentBrowser(seams: EnvironmentBrowserSeams): Environ
     hold: (botId, tabId, audience) => change(botId, tabId, "hold", audience),
     release: (botId, tabId, audience) => change(botId, tabId, "release", audience),
     boundTab,
-    signInTab(botId, url) {
-      const tab = lazurioAccountSite(url) ? null : boundTab(botId);
-      return tab ? { tab } : {};
-    },
     sync,
     async stop() {
       stopped = true;

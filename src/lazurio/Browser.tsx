@@ -6,14 +6,17 @@ import { lazy, Suspense, useCallback, useEffect } from "react";
 import {
   botBrowserStrip,
   fetchBotBrowserStrip,
+  forgetBrowserPanelBot,
   requestBrowserTab,
   stripHolds,
   takeAnnouncedTabs,
   useAnnouncedTabs,
+  useBrowserPanelBotId,
   viewTabOfLink,
 } from "./browser-panel";
 import { api, type Bot } from "@/state/store";
-import { useStoreDispatch } from "@/state/store-select";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { layerOn } from "../../shared/lazurio/areas";
 
 /** Opens the bot's panel on its browser, on `tabId` when given. */
 export function useOpenBrowserTab(botId: string) {
@@ -76,8 +79,19 @@ export function useLazurioBrowserPanel(botIds: readonly string[]): void {
 /** The panel holds files, routines and data too, so the first load of the app leaves it out. */
 const LazurioBrowserPanel = lazy(() => import("./BrowserPanel").then((module) => ({ default: module.LazurioBrowserPanel })));
 
+/** Whether a room shows a member's panel, so the app makes room for it and a phone's Back closes it. */
+export function useRoomBrowser(memberIds: readonly string[] | undefined, open: boolean): boolean {
+  const asked = useBrowserPanelBotId();
+  return layerOn() && open && asked !== null && memberIds?.includes(asked) === true;
+}
+
 /** Stands beside the panel in the app: the panel of the bot in view when it is open, and what opens it. */
 export function LazurioBrowser({ bot, botIds, open }: { bot: Bot | null | undefined; botIds: readonly string[]; open: boolean }) {
   useLazurioBrowserPanel(botIds);
-  return open && bot ? <Suspense fallback={null}><LazurioBrowserPanel key={`computer:${bot.id}`} bot={bot} /></Suspense> : null;
+  // A room has no bot in view: the panel is the member's whose tab a link, a card or a new window asked for.
+  const asked = useBrowserPanelBotId();
+  const member = useStoreSelector((state) => !bot && asked && botIds.includes(asked) ? state.bots.find(({ id }) => id === asked) : undefined);
+  useEffect(() => { if (!open) forgetBrowserPanelBot(); }, [open]);
+  const shown = bot ?? member;
+  return open && shown ? <Suspense fallback={null}><LazurioBrowserPanel key={`computer:${shown.id}`} bot={shown} /></Suspense> : null;
 }
