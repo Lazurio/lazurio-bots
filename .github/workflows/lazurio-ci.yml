@@ -27,7 +27,9 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: node scripts/check-layer-imports.mjs
-      - run: pnpm exec vitest run src/lazurio server/lazurio src/components/settings/lazurio-pages.test.ts scripts/testing/phone-route-coverage.test.ts scripts/testing/*ratchet*.test.ts server/app-settings/places.test.ts
+      - run: pnpm exec vitest run src/lazurio server/lazurio src/components/settings/lazurio-pages.test.ts scripts/testing/phone-route-coverage.test.ts scripts/testing/*ratchet*.test.ts server/app-settings/places.test.ts server/windows-hide.test.ts scripts/testing/source-coverage-map.test.ts src/components/lazy-screens.test.ts
+      # The vectors run in the server's toolchain among the tests above; here in the page's, in the runner's Chrome.
+      - run: node lazurio/check-contract.mjs
       - run: node --experimental-strip-types lazurio/check-off.mjs
       # The build needs 3.7 GB; Node allows itself 2 on this runner. The same limit as upstream's Dockerfile.
       - run: NODE_OPTIONS=--max-old-space-size=6144 pnpm exec vite build && pnpm build:server
@@ -37,7 +39,8 @@ jobs:
   interface:
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'release'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # The whole way on a computer took 54 minutes, and once more than an hour.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix: { mode: ["", "--phone", "--advanced"] }

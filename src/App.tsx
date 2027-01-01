@@ -97,7 +97,7 @@ import { isSettingsPage } from "@/components/settings/settings-pages";
 import { useBotListDrawer, useFocusPastList } from "@/hooks/use-bot-list-drawer";
 import { useSwitchHold } from "@/hooks/use-switch-hold";
 import { usePrefetchedSwitch, useReadAhead } from "@/state/use-thread-prefetch";
-import { PhoneBack } from "@/hooks/use-phone-back";
+import { PhoneBack } from "@/hooks/use-phone-back"; import { LazurioScreen, useLazurioPlace } from "@/lazurio/LazurioScreens"; import { LazurioBrowser, useRoomBrowser } from "@/lazurio/Browser"; import { layerOn } from "../shared/lazurio/areas";
 import { useRememberedSidePanel } from "@/hooks/use-remembered-side-panel";
 import { closeSidePanels } from "@/lib/page-open";
 import { phoneBackStep, phoneBackSteps } from "@/lib/phone-back";
@@ -263,7 +263,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const sidePanels: OpenSidePanels = {
     simple: !advanced, team: shell, remoteClient, bot: Boolean(bot) && settingsOpen, room: roomPanelOpen, inbox: inboxShown, inboxWide: inboxPanel.wide === true,
     notifications: notificationFeed && notificationsOpen,
-    wide: (Boolean(bot) && (computerOpen || inspectorOpen || activityOpen)) || Boolean(forkPanel) || previewBeside,
+    wide: useRoomBrowser(group?.memberIds, computerOpen) || (Boolean(bot) && (computerOpen || inspectorOpen || activityOpen)) || Boolean(forkPanel) || previewBeside,
   };
   const panelOpen = anySidePanel(sidePanels);
   const phoneLayout = useMediaQuery(PHONE_LAYOUT, false), touchScreen = useMediaQuery(TOUCH_SCREEN, false);
@@ -401,7 +401,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   useEffect(() => (forTeam ? preloadTeamViews() : undefined), [forTeam]);
 
   useAppsPage(shell && pluginsOpen, `${activeView}:${selectedId}:${group?.threadId ?? chatBot?.threadId}`, dispatch);
-  useAutomationsSeenOnLeave(activeView, dispatch);
+  useAutomationsSeenOnLeave(activeView, dispatch); const lazurioPlace = useLazurioPlace(`${activeView}:${selectedId}:${chatBot?.threadId}:${settingsOpen}`, hideDrawer);
   useEffect(() => {
     if (activeView === "routines" && previousViewRef.current !== "routines") {
       calendarOriginRef.current = previousViewRef.current === "team-map" || previousViewRef.current === "web-panel" ? previousViewRef.current : "chat";
@@ -551,7 +551,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       {framed && strips}
       <div className={framed ? "relative flex min-h-0 flex-1 overflow-x-clip" : "contents"}>
       {team && <DirectMessages teamId={team.id} active={activeView === "direct" && !(shell && pluginsOpen)} />}
-      {shell && pluginsOpen ? <AppsPage /> : shell && activeView === "team" ? <TeamPage /> : activeView === "team-bots" && team ? <TeamBotDirectory /> : activeView === "direct" && team ? null : activeView === "team-map" ? (
+      {lazurioPlace ? <LazurioScreen key={`lazurio-${lazurioPlace.screen}`} place={lazurioPlace} /> : shell && pluginsOpen ? <AppsPage /> : shell && activeView === "team" ? <TeamPage /> : activeView === "team-bots" && team ? <TeamBotDirectory /> : activeView === "direct" && team ? null : activeView === "team-map" ? (
         <TeamMapPage />
       ) : activeView === "files" ? (
         <FilesView />
@@ -610,7 +610,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
           ? <RemoteAgentSettingsPanel bot={bot} overlay={computerOpen && !twoSidePanelsFit} />
           : <BotSettingsDialog key="settings" bot={bot} overlay={((inspectorOpen || computerOpen || (notificationFeed && notificationsOpen)) && !twoSidePanelsFit) || panelFloats} />
       )}
-      {computerOpen && bot && !isPlaceId(bot.id) && (
+      {layerOn() ? <LazurioBrowser bot={bot} botIds={group ? group.memberIds : bot ? [bot.id] : []} open={computerOpen} /> : computerOpen && bot && !isPlaceId(bot.id) && (
         remoteClient ? (
           <RemoteDesktopPanel key={`computer:${bot.id}`} bot={bot} />
         ) : (

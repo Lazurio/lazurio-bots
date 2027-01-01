@@ -51,3 +51,14 @@ test("the main bot sees once whatever waits for a person or moved in the last da
 test("another bot sees no more than upstream shows it", async () => {
   expect((await list(iva)).map((thread) => thread.threadId).sort()).toEqual(["another bot's own", "from a bot", "a routine's run from a bot"].sort());
 });
+
+test("a bot is told of the browser there is, and never to open a person's Lazurio account in it", async () => {
+  const { environmentPrompt } = await import("./prompt.ts"), { environmentBrowser } = await import("./environment-browser.ts");
+  expect(environmentPrompt("ada")).toMatch(/lazurio browser window --session bot-ada/);
+  expect(environmentPrompt("ada")).toMatch(/Lazurio account .* never opens in that browser/);
+  environmentBrowser.declared = false;
+  try {
+    expect(environmentPrompt("ada")).toMatch(/has no browser now/);
+    expect(environmentPrompt("ada")).not.toMatch(/agent-browser|browser window/);
+  } finally { environmentBrowser.declared = null; }
+});

@@ -33,8 +33,8 @@ type CardProps = {
 };
 
 /** A bot's handoff (its own instruction) or a site sign-in. */
-export function SignInRequestCard(props: CardProps) {
-  return isHandoff(props.message.signIn) ? <HandoffCard {...props} /> : <SiteSignInCard {...props} />;
+import { layerOn } from "../../shared/lazurio/areas"; import { LazurioHandoffCard } from "@/lazurio/HandoffCard"; export function SignInRequestCard(props: CardProps) {
+  return layerOn() ? <LazurioHandoffCard {...props} /> : isHandoff(props.message.signIn) ? <HandoffCard {...props} /> : <SiteSignInCard {...props} />;
 }
 
 export function SiteSignInCard({ botId, botName, color, threadId, message, stays = true, onSettled }: CardProps) {

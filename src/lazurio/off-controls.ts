@@ -1,6 +1,7 @@
 // The few buttons that would open what is off. Their addresses refuse anyway (shared/lazurio/areas.ts); here they are taken
 // out of sight. They are found by the key of their label, so upstream's components stay untouched and any language works.
 // off-controls.test.ts fails when a key leaves upstream's texts, so a renamed button does not come back unseen.
+import "./no-arrow";
 import { layerOn, OFF_BLOCKS, OFF_STEPS } from "../../shared/lazurio/areas";
 import { subscribeLocale, t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -57,6 +58,8 @@ export const PUT_AWAY = ["[data-default-bot-hide]", "[data-default-bot-demote]",
 
 const MARK = "data-lazurio-off";
 const CANDIDATE = "button, [role=menuitem], [role=tab], [role=radio]";
+/** The Platform's screens (LazurioScreens.tsx) can share a name with what is off, such as Apps. */
+const OURS = '[data-menu-key^="lazurio-"], [data-lazurio-open]';
 
 /** A label with a place for a name in it, such as "Sign in to {name}", is known by the words around the name. */
 const known = (labels: ReadonlyMap<string, string>, name: string): string | undefined => {
@@ -74,7 +77,7 @@ export function hideOffControls(root: ParentNode, labels: ReadonlyMap<string, st
   for (const element of all) {
     const name = element.getAttribute("aria-label") ?? (element.textContent ?? "").trim();
     const where = known(labels, name);
-    element.toggleAttribute(MARK, where !== undefined && element.matches(where));
+    element.toggleAttribute(MARK, where !== undefined && element.matches(where) && !element.matches(OURS));
   }
 }
 

@@ -17,6 +17,9 @@ const port = await freePort();
 const env = { PATH: process.env.PATH, HOME: home, TMPDIR: home, OMB_DATA_DIR: join(home, "data"), OMB_PORT: String(port), OMB_WEBHOOK_PORT: String(await freePort()),
   OMB_BROWSER_CONNECTION: join(home, "browser-connection.json"), LAZURIO_HOSTS_LOG: join(home, "hosts.txt"), FAKE_CLAUDE_DUMP: join(home, "turn.json") };
 mkdirSync(env.OMB_DATA_DIR, { recursive: true });
+// The Platform's command, which says that this Environment has a browser. The server asks nothing else of it here.
+mkdirSync(join(home, ".local/bin"), { recursive: true });
+writeFileSync(join(home, ".local/bin/lazurio"), `#!/bin/sh\necho '{"schema":"lazurio.browser-cli.v1","kind":"browser-link","session":null,"link":"https://browser.vm-01.example.lazurio.io/"}'\n`, { mode: 0o755 });
 writeFileSync(join(env.OMB_DATA_DIR, "config.json"), JSON.stringify({ instances: { claude: { driver: "claudeAgent", displayName: "Fake", config: { cli: join(root, "server/testing/fake-claude-cli.ts") } } } }));
 const server = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "--import", "./lazurio/log-hosts.mjs", "server/index.ts"], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
 let log = ""; server.stdout.on("data", (d) => { log += d; }); server.stderr.on("data", (d) => { log += d; });
@@ -36,6 +39,13 @@ try {
     const body = await res.json().catch(() => ({}));
     answers[`${method} ${route}`] = `${res.status}${body.code ? ` ${body.code}` : ""}`;
     expect(body.code === "lazurio_off" || res.status === 410, `${area.id}: ${method} ${route} answered ${res.status}`);
+  }
+  // The Platform's screens let this origin place them (src/lazurio/LazurioScreens.tsx), so nothing a bot wrote may become a page of it.
+  const page = await fetch(`${base}/api/page-files/${"a".repeat(43)}/index.html`);
+  expect(/(^|;)\s*sandbox(?![^;]*allow-same-origin)/.test(page.headers.get("content-security-policy") ?? ""), "a bot's page is served without a sandbox");
+  for (const type of ["text/html", "image/svg+xml", "application/xhtml+xml"]) {
+    const kept = await fetch(`${base}/api/attachments?name=page`, { method: "POST", headers: { "content-type": type, origin: base }, body: '<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>' });
+    expect(kept.status >= 400, `a file of ${type} is kept as an attachment, which is shown on this origin`);
   }
   const catalog = await import("../server/drivers/agents-catalog.ts");
   if (!without) {
