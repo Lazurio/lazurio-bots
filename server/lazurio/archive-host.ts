@@ -16,7 +16,7 @@ import { readCopy } from "./archive-copy.ts";
 import { ARCHIVE_LIMIT, createArchive } from "./archive.ts";
 import { listenToRuns, workLeaves } from "./work-heard.ts";
 
-const BASE = "/api/lazurio/archive", ONE = /^\/api\/lazurio\/archive\/([\w-]{1,80})$/u, EVERY_MS = 10 * 60_000, FIRST_MS = 5 * 60_000;
+const BASE = "/api/lazurio/archive", ONE = /^\/api\/lazurio\/archive\/([\w-]{1,80})$/u, EVERY_MS = 10 * 60_000, FIRST_MS = 5 * 60_000, ANSWER_MS = 20_000;
 
 type Bot = { id: string; name: string; tasks?: TaskRecord[]; mainThreadChoice?: string };
 export interface ArchiveHostDeps {
@@ -64,7 +64,8 @@ export function lazurioArchive(deps: ArchiveHostDeps): RouteHandler {
     if (path !== BASE && !path.startsWith(`${BASE}/`)) return PASS;
     res.setHeader("cache-control", "no-store");
     if (path === BASE && method === "GET") return json(res, 200, archive.status());
-    if (path === `${BASE}/pass` && method === "POST") { await look(); return json(res, 200, archive.status()); }
+    // The first one on a long history takes minutes, longer than anybody waits for an answer: the status then says that it goes on.
+    if (path === `${BASE}/pass` && method === "POST") { await Promise.race([look(), new Promise((done) => { setTimeout(done, ANSWER_MS).unref(); })]); return json(res, 200, archive.status()); }
     if (path === `${BASE}/search` && method === "GET") return json(res, 200, { found: archive.search(url.searchParams.get("q") ?? "", { botId: url.searchParams.get("bot") ?? undefined }).map((hit) => ({ ...hit, path: undefined })) });
     const at = ONE.exec(path)?.[1], file = at && method === "GET" ? archive.pathOf(at) : undefined;
     if (file) return json(res, 200, readCopy(file));

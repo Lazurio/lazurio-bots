@@ -86,7 +86,7 @@ try {
   const told = (when, seen) => console.log(when.padEnd(8), JSON.stringify(seen));
   told("before", await watch(() => pause(SECONDS * 1_000)));
   let passed; const from = performance.now();
-  told("during", await watch(async () => { passed = await ask("/api/lazurio/archive/pass", "POST"); }));
+  told("during", await watch(async () => { passed = await ask("/api/lazurio/archive/pass", "POST"); while (passed.running) { await pause(1_000); passed = await ask("/api/lazurio/archive"); } }));
   console.log(`archived ${passed.archived} in ${Math.round((performance.now() - from) / 1_000)} s, live ${passed.live}, bots.json ${size()}`, passed.lastError ?? "", JSON.stringify(passed.kept ?? {}));
   const after = await watch(() => pause(SECONDS * 1_000));
   told("after", after);

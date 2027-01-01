@@ -38,7 +38,7 @@ export interface ArchiveDeps {
   pause?: () => Promise<void>;
 }
 type Origin = { thread_id: string; bot_id: string; kind: string; run_id: string; request: string | null; routine: string | null; started_at: number; ended_at: number | null; shared: number };
-export interface ArchiveStatus { limit: number; live: number; archived: number; lastPassAt?: number; /** More is live than the limit and nothing more of it may go. */ over?: number; /** Why what stays has to, as the last pass that looked for more found it. */ kept?: Record<string, number>; lastError?: string }
+export interface ArchiveStatus { limit: number; live: number; archived: number; /** A pass goes on right now. */ running?: true; lastPassAt?: number; /** More is live than the limit and nothing more of it may go. */ over?: number; /** Why what stays has to, as the last pass that looked for more found it. */ kept?: Record<string, number>; lastError?: string }
 export interface ArchivedTask { threadId: string; botId: string; botName: string; title: string; archivedAt: number; createdAt: number; path: string; request?: string; snippet?: string }
 
 export function createArchive(deps: ArchiveDeps) {
@@ -131,25 +131,27 @@ export function createArchive(deps: ArchiveDeps) {
       const why = stays(oldest[at]!.bot, oldest[at]!.task);
       if (why === undefined) ready.push(oldest[at]!); else kept[why] = (kept[why] ?? 0) + 1;
     }
-    for (let from = 0; from < ready.length; from += BATCH) {
-      const batches = new Map<string, string[]>();
-      for (const { bot, task } of ready.slice(from, from + BATCH)) {
-        await pause();
-        const current = taskAt(bot.id, task.threadId);
-        if (!current || stays(bot, current) !== undefined) continue;
-        await keep(bot, current);
-        batches.set(bot.id, [...batches.get(bot.id) ?? [], task.threadId]);
-      }
-      for (const [botId, threadIds] of batches) {
-        const bot = deps.bots().find((one) => one.id === botId)!;
-        await pause();
-        // From here to the removal nothing waits for anything, so what changed since its copy is seen and stays.
-        const same = threadIds.filter((threadId) => { const task = taskAt(botId, threadId), copy = copyOf(threadId); return task && copy && stays(bot, task) === undefined && digestOf(deps.db(), threadId, task) === copy.digest; });
-        for (const threadId of same) deps.leaving?.(threadId);
-        if (same.length) deps.remove(botId, same);
-        for (const threadId of threadIds) { const copy = copyOf(threadId); if (!copy) continue; if (taskAt(botId, threadId)) back(copy); else { gone(threadId); status.archived++; } }
-      }
+    const copied = new Map<string, string[]>();
+    const removal = async (botId: string) => {
+      const threadIds = copied.get(botId)!, bot = deps.bots().find((one) => one.id === botId)!;
+      copied.delete(botId);
+      await pause();
+      // From here to the removal nothing waits for anything, so what changed since its copy is seen and stays.
+      const same = threadIds.filter((threadId) => { const task = taskAt(botId, threadId), copy = copyOf(threadId); return task && copy && stays(bot, task) === undefined && digestOf(deps.db(), threadId, task) === copy.digest; });
+      for (const threadId of same) deps.leaving?.(threadId);
+      if (same.length) deps.remove(botId, same);
+      for (const threadId of threadIds) { const copy = copyOf(threadId); if (!copy) continue; if (taskAt(botId, threadId)) back(copy); else { gone(threadId); status.archived++; } }
+    };
+    for (const { bot, task } of ready) {
+      await pause();
+      const current = taskAt(bot.id, task.threadId);
+      if (!current || stays(bot, current) !== undefined) continue;
+      await keep(bot, current);
+      const waiting = copied.get(bot.id) ?? [];
+      copied.set(bot.id, [...waiting, task.threadId]);
+      if (waiting.length + 1 >= BATCH) await removal(bot.id);
     }
+    for (const botId of [...copied.keys()]) await removal(botId);
     status.live = live();
     if (status.live > limit) Object.assign(status, { over: status.live - limit, kept }); else { delete status.over; delete status.kept; }
     return status;
@@ -165,7 +167,7 @@ export function createArchive(deps: ArchiveDeps) {
       if (Boolean(done.over || done.lastError) !== told) { told = !told; if (told) log(`[lazurio-archive] ${done.lastError ?? `${done.live} conversations are live, ${done.over} more than the limit, and no more of them may go`}`); }
       return { ...done };
     }).finally(() => { running = null; }),
-    status: (): ArchiveStatus => ({ ...status, live: live(), archived: Number((book.prepare("SELECT count(*) AS n FROM copies WHERE removed_at IS NOT NULL").get() as { n: number }).n) }),
+    status: (): ArchiveStatus => ({ ...status, ...(running ? { running: true as const } : {}), live: live(), archived: Number((book.prepare("SELECT count(*) AS n FROM copies WHERE removed_at IS NOT NULL").get() as { n: number }).n) }),
     /** By its words, in any of its branches, in its title or in the request it came from. */
     search(query: string, options: { botId?: string; limit?: number } = {}): ArchivedTask[] {
       const words = query.match(/[\p{L}\p{N}]+/gu)?.slice(0, 20) ?? [];
