@@ -24,6 +24,13 @@ if ! git merge-base --is-ancestor "$(git log -1 --format=%H --grep="^Upstream-Ta
   fi
 fi
 
+# The imported release's row, once.
+if ! grep -q "^| $tag |" UPSTREAM.md; then
+  value() { git log -1 --format=%B upstream | sed -n "s/^$1: //p"; }
+  row="| $tag | \`$(value Upstream-Commit)\` | \`$(value Upstream-Tree)\` | \`$(value Imported-Tree)\` |"
+  awk -v row="$row" '/^\| v/ { last = NR } { line[NR] = $0 } END { for (i = 1; i <= NR; i++) { print line[i]; if (i == last) print row } }' UPSTREAM.md > "$out/UPSTREAM.md" && cp "$out/UPSTREAM.md" UPSTREAM.md
+fi
+
 pn() { npx --yes "$(sed -n 's/.*"packageManager": "\(pnpm@[0-9.]*\).*/\1/p' package.json)" "$@"; }
 step install env CI=true npx --yes "$(sed -n 's/.*"packageManager": "\(pnpm@[0-9.]*\).*/\1/p' package.json)" install --frozen-lockfile --prefer-offline
 step seams lazurio/upstream/check-seams.sh upstream
