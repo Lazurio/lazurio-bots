@@ -1,5 +1,9 @@
 # OpenMausBot agent notes
 
+**This repository is public.** Write English in it, and never a name of a person, a customer or an Environment nor a link
+to a private repository or an internal discussion: not in code, commits, pull requests, issues or comments.
+[`LAZURIO.md`](LAZURIO.md) and [`UPSTREAM.md`](UPSTREAM.md) say how Lazurio works here; what follows is upstream's.
+
 Before claiming a server or conversation change works, follow
 [`docs/verification/README.md`](docs/verification/README.md). Always launch an
 isolated fixture; never verify mutations against the user's live app or data.

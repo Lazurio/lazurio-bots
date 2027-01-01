@@ -4,12 +4,12 @@
 
 Please **do not open a public issue** for security problems.
 
-- **Email** **soni.mil2001@gmail.com** with the details.
-- **Or, if it is enabled on this repository,** use GitHub's private vulnerability reporting:
-  <https://github.com/milind-soni/OpenMausBot/security/advisories/new>. The report stays visible
-  only to you and the maintainers until a fix is published.
+This is Lazurio Bots, maintained by Lazurio. Report privately on GitHub:
+<https://github.com/Lazurio/lazurio-bots/security/advisories/new>. The report stays visible only to you and
+Lazurio until a fix is published. Use made-up data, and leave out keys, private links and personal information.
 
-You'll get a response as soon as possible, normally within a few days.
+If it is in upstream's code, [OpenMausBot](https://github.com/milind-soni/OpenMausBot) needs to know too. Report it here
+all the same: we tell its authors, and protect those who run Lazurio Bots meanwhile.
 
 ## Scope notes for researchers
 
