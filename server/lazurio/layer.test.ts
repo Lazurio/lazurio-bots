@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
 import type { BotRecord, TaskRecord } from "../store.ts";
+import { loadHelperWords } from "../helper-words.ts";
+import { lazurioWelcome } from "./layer.ts";
 import { createInternalThreadRoutes } from "../routes/internal-threads.ts";
 
 const now = Date.now(), old = now - 3 * 86_400_000;
@@ -61,4 +63,10 @@ test("a bot is told of the browser there is, and never to open a person's Lazuri
     expect(environmentPrompt("ada")).toMatch(/has no browser now/);
     expect(environmentPrompt("ada")).not.toMatch(/agent-browser|browser window/);
   } finally { environmentBrowser.declared = null; }
+});
+
+test("the main bot says our words unless an operator gave a file", () => {
+  expect(JSON.parse(lazurioWelcome({}) ?? "{}")).toMatchObject({ en: { intro: [expect.stringContaining("Coordinator"), expect.anything(), expect.anything()] }, cs: {} });
+  expect(lazurioWelcome({ OMB_WELCOME_FILE: "/etc/words.json" })).toBeUndefined();
+  expect(loadHelperWords({}).words).toMatchObject({ cs: { intro: [expect.stringContaining("Koordinátor"), expect.anything(), expect.anything()] } });
 });

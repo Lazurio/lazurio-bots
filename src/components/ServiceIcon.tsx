@@ -18,8 +18,8 @@ export type IconCard = Pick<ToolkitCard, "logo" | "domain" | "label"> & { slug?:
 
 /** The remote pictures an app's icon may try, in order: none when its mark ships with the app. They load whatever the
  * privacy switches say. */
-export function remoteIconSources(card: IconCard): string[] {
-  if (bundledLogo(card)) return [];
+import { layerOn } from "../../shared/lazurio/areas"; export function remoteIconSources(card: IconCard): string[] {
+  if (layerOn() || bundledLogo(card)) return [];
   return [card.logo, card.domain ? faviconUrl(card.domain) : null].filter((src): src is string => Boolean(src));
 }
 

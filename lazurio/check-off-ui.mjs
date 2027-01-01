@@ -1,6 +1,7 @@
 // Clicks through the running interface and fails when something in sight leads to what is switched off.
 // Usage: CHROME=<chrome> node --experimental-strip-types lazurio/check-off-ui.mjs [folder of the built interface, dist by default] [--phone] [--advanced] [--quick]
 // Simple mode is what people get; upstream keeps an Advanced one in Settings, which must not lead anywhere either.
+// It fails too when the page asks anything of another server than its own.
 // A control is dead when its click asks an address of shared/lazurio/areas.ts. The list of controls it met goes to stdout with --list.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -62,6 +63,8 @@ const inPage = `(() => {
     c.el.scrollIntoView({ block: "nearest", inline: "nearest" }); const r = c.el.getBoundingClientRect(); window.__asked.length = 0; return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
 })()`;
 
+/** What the page asked of anybody but its own server: an Environment's people are nobody else's business. */
+const strangers = new Set();
 const connect = async (address) => { const socket = new WebSocket(address); await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail; }); return socket; };
 /** A signed-in tab with a profile of its own: tabs of one profile share six connections to a server and each keeps one open. */
 async function tab() {
@@ -74,7 +77,7 @@ async function tab() {
   let id = 0; const waiting = new Map();
   // What the page still waits for: its code and its data. A stream that stays open is let go after five seconds.
   const loading = new Map(), quiet = () => ![...loading.values()].some((since) => Date.now() - since < 5_000);
-  socket.onmessage = ({ data }) => { const m = JSON.parse(data); if (m.id) { waiting.get(m.id)?.(m); waiting.delete(m.id); } else if (m.method === "Network.requestWillBeSent") { if (!/EventSource|WebSocket|Ping/.test(m.params.type)) loading.set(m.params.requestId, Date.now()); } else if (/^Network\.loading(Finished|Failed)$/.test(m.method)) loading.delete(m.params.requestId); else if (m.method === "Page.javascriptDialogOpening") void send("Page.handleJavaScriptDialog", { accept: m.params.type === "beforeunload" }); };
+  socket.onmessage = ({ data }) => { const m = JSON.parse(data); if (m.id) { waiting.get(m.id)?.(m); waiting.delete(m.id); } else if (m.method === "Network.requestWillBeSent") { const { origin, protocol } = new URL(m.params.request.url); if (protocol.startsWith("http") && origin !== base) strangers.add(m.params.request.url.slice(0, 200)); if (!/EventSource|WebSocket|Ping/.test(m.params.type)) loading.set(m.params.requestId, Date.now()); } else if (/^Network\.loading(Finished|Failed)$/.test(m.method)) loading.delete(m.params.requestId); else if (m.method === "Page.javascriptDialogOpening") void send("Page.handleJavaScriptDialog", { accept: m.params.type === "beforeunload" }); };
   const send = (method, params = {}) => new Promise((done) => {
     const own = ++id, late = setTimeout(() => { waiting.delete(own); if (list) console.log(`no answer to ${method} ${String(params.expression ?? "").slice(0, 80)}`); done({}); }, 10_000);
     waiting.set(own, (m) => { clearTimeout(late); done(m); }); socket.send(JSON.stringify({ id: own, method, params }));
@@ -205,6 +208,7 @@ if (unseen.length) console.error(`NOT REACHED  ${unseen.join(", ")}`);
 console.log(`asked by the page as it opens; what shows the answer must be hidden: ${alone.sort().join(" ") || "nothing"}`);
 console.log(`${met.length} controls tried, ${missed.length} gone before that, ${dead.size} lead to what is off`);
 // A few menus close by themselves. More than that means that this machine was too busy to look, which is no pass.
+for (const url of strangers) console.error(`ASKED A STRANGER  ${url}`);
 const blind = missed.length > Math.max(10, met.length * 0.03);
 if (blind) console.error("TOO MUCH WAS NOT TRIED  run it again on a quieter machine");
-process.exit(dead.size || unseen.length || shut.size || blind ? 1 : 0);
+process.exit(dead.size || unseen.length || shut.size || strangers.size || blind ? 1 : 0);

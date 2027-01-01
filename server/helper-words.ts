@@ -31,13 +31,13 @@ const welcomeSchema = z.record(
   { error: (issue) => (issue.code === "invalid_key" ? "a language is its lowercase tag, such as en, id or pt-br" : undefined) },
 );
 
-/** `notice`: one line for the server's log, null when there is no file. */
+import { lazurioWelcome } from "./lazurio/layer.ts"; /** `notice`: one line for the server's log, null when there is no file. */
 export function loadHelperWords(env: NodeJS.ProcessEnv = process.env): { words: WordsByLanguage | null; notice: string | null } {
   const file = env.OMB_WELCOME_FILE || join(DATA_DIR, "welcome.json");
-  if (!env.OMB_WELCOME_FILE && !existsSync(file)) return { words: null, notice: null };
+  const ours = lazurioWelcome(env); if (!ours && !env.OMB_WELCOME_FILE && !existsSync(file)) return { words: null, notice: null };
   const refused = (why: string) => ({ words: null, notice: `welcome: ${file}: ${oneLine(why)}; MausBot keeps its own words` });
   try {
-    const parsed = welcomeSchema.safeParse(JSON.parse(readFileSync(file, "utf8")));
+    const parsed = welcomeSchema.safeParse(JSON.parse(ours ?? readFileSync(file, "utf8")));
     if (parsed.success) return { words: parsed.data, notice: `welcome: ${Object.keys(parsed.data).join(", ")} (from ${file})` };
     const issue = parsed.error.issues[0]!;
     return refused([issue.path.join("."), issue.message].filter(Boolean).join(": "));
