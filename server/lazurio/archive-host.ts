@@ -2,6 +2,7 @@
 // with the function upstream itself removes with, after the same questions its address asks.
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { ARCHIVE_ADDRESS } from "../../shared/lazurio/archive.ts";
 import { layerOn } from "../../shared/lazurio/areas.ts";
 import { KEPT_ORIGINALS_DIR } from "../attachment-originals.ts";
 import { ATTACHMENTS_DIR } from "../attachments.ts";
@@ -15,11 +16,11 @@ import type { TaskRecord } from "../store.ts";
 import { memoryHomeThread } from "../main-thread.ts";
 import { readCopy } from "./archive-copy.ts";
 import { ARCHIVE_FOLDER } from "./archive-files.ts";
-import { archiveReadBy } from "./archive-recall.ts";
+import { archiveReadBy, readable } from "./archive-recall.ts";
 import { ARCHIVE_LIMIT, createArchive } from "./archive.ts";
 import { listenToRuns, workLeaves } from "./work-heard.ts";
 
-const BASE = "/api/lazurio/archive", ONE = /^\/api\/lazurio\/archive\/([\w-]{1,80})$/u, EVERY_MS = 10 * 60_000, FIRST_MS = 5 * 60_000, ANSWER_MS = 20_000;
+const BASE = ARCHIVE_ADDRESS, ONE = /^\/api\/lazurio\/archive\/([\w-]{1,80})(\/messages)?$/u, EVERY_MS = 10 * 60_000, FIRST_MS = 5 * 60_000, ANSWER_MS = 20_000;
 
 type Bot = { id: string; name: string; tasks?: TaskRecord[]; mainThreadChoice?: string };
 export interface ArchiveHostDeps {
@@ -73,8 +74,8 @@ export function lazurioArchive(deps: ArchiveHostDeps): RouteHandler {
     // The first one on a long history takes minutes, longer than anybody waits for an answer: the status then says that it goes on.
     if (path === `${BASE}/pass` && method === "POST") { await Promise.race([look(), new Promise((done) => { setTimeout(done, ANSWER_MS).unref(); })]); return json(res, 200, archive.status()); }
     if (path === `${BASE}/search` && method === "GET") return json(res, 200, { found: archive.search(url.searchParams.get("q") ?? "", { botId: url.searchParams.get("bot") ?? undefined }).map((hit) => ({ ...hit, path: undefined })) });
-    const at = ONE.exec(path)?.[1], file = at && method === "GET" ? archive.pathOf(at) : undefined;
-    if (file) return json(res, 200, readCopy(file));
+    const [, at, read] = ONE.exec(path) ?? [], file = at && method === "GET" ? archive.pathOf(at) : undefined;
+    if (file) return json(res, 200, read ? readable(readCopy(file)) : readCopy(file));
     return json(res, 404, { error: "no such conversation in the archive", code: "address" });
   };
 }

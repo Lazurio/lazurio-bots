@@ -4,6 +4,7 @@ import { layerOn } from "../../shared/lazurio/areas.ts";
 import type { RouteHandler } from "../routes/table.ts";
 import { readCopy, type ArchiveCopy } from "./archive-copy.ts";
 import type { ArchivedTask } from "./archive.ts";
+import type { ArchivedConversation } from "../../shared/lazurio/archive.ts";
 
 export interface ArchiveReader { search(query: string, options: { botId?: string; limit?: number }): ArchivedTask[]; pathOf(threadId: string): string | undefined }
 let reader: ArchiveReader | null = null;
@@ -11,12 +12,22 @@ export function archiveReadBy(archive: ArchiveReader): void { reader = archive; 
 
 const READ_MAX = 8_000, AROUND = 120, plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 type Said = { messageId: string; at: number; role: string; text: string; from?: string; peer?: string };
-function said(copy: ArchiveCopy): Said[] {
+/** A digest is what a bot reads of its own turn; a person reads only what was said. */
+function said(copy: ArchiveCopy, kinds: readonly unknown[] = ["text", "digest"]): Said[] {
   return (copy.tables.messages ?? []).flatMap((row) => {
-    if ((row.kind !== "text" && row.kind !== "digest") || typeof row.text !== "string" || typeof row.id !== "string") return [];
+    if (!kinds.includes(row.kind) || typeof row.text !== "string" || typeof row.id !== "string") return [];
     const whole = JSON.parse(String(row.json)) as { from?: { name?: string }; peerAsk?: { name?: string } };
     return [{ messageId: row.id, at: Number(row.at), role: String(row.role), text: row.text, ...(whole.from?.name ? { from: whole.from.name } : {}), ...(whole.peerAsk?.name ? { peer: whole.peerAsk.name } : {}) }];
   });
+}
+/** The conversation as a person reads it, with the other versions of an answer in their place by time. */
+export function readable(copy: ArchiveCopy): ArchivedConversation {
+  const parents = new Map((copy.tables.messages ?? []).map((row) => [row.id, (JSON.parse(String(row.json)) as { parentId?: string | null }).parentId ?? null])), shown = new Set<unknown>();
+  for (let at: unknown = copy.tables.thread_state?.[0]?.active_leaf_id; typeof at === "string" && !shown.has(at); at = parents.get(at)) shown.add(at);
+  return {
+    messages: said(copy, ["text"]).sort((a, b) => a.at - b.at).map(({ messageId, at, role, text, from }) => ({ id: messageId, at, role, text, ...(from ? { from } : {}), ...(shown.size && !shown.has(messageId) ? { otherVersion: true as const } : {}) })),
+    files: copy.files.filter((file) => file.kind === "attachment" && file.sha256).length,
+  };
 }
 /** The message that holds most of the words, the first of equals, and the words around the first of them. */
 function best(messages: Said[], words: string[]): { message: Said; snippet: string } | undefined {
