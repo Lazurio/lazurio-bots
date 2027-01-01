@@ -34,6 +34,7 @@ src/App.tsx	5	the Platform's screens in the main area, the Environment's browser
 src/components/AvatarImageGenerator.tsx	2	no picture generator without a service to draw it (shared/lazurio/areas.ts)
 src/components/MausBotWelcome.tsx	2	no card that offers to hide the main bot (src/lazurio/words.ts)
 src/components/RoutineCalendarPage.tsx	4	a routine runs here, with no cloud desktop, call or phone alert (shared/lazurio/areas.ts)
+src/components/SearchResults.tsx	2	a search also finds what is in the archive (src/lazurio/ArchiveResults.tsx)
 src/components/ServiceIcon.tsx	2	no picture of an app from a stranger's server (shared/lazurio/areas.ts)
 src/components/Sidebar.tsx	2	the product's name and the switch to Lazurio Chat (src/lazurio/LazurioScreens.tsx)
 src/components/SidebarFooter.tsx	3	the sidebar leads to the Platform's screens (src/lazurio/LazurioScreens.tsx)

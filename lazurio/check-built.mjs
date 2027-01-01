@@ -1,7 +1,7 @@
 // Starts the server as a release carries it, one file without its sources around, and asks it what only our layer could have answered.
 // What works from the sources can be missing there: a file nobody copied. Run `pnpm build:server` first.
 // Usage: node --experimental-strip-types lazurio/check-built.mjs [folder of the built server, dist-server by default]
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -36,6 +36,8 @@ try {
 } finally {
   server.kill();
   await new Promise((gone) => server.exitCode === null ? server.once("exit", gone) : gone());
+  // A Podman the server asked about itself keeps a folder nobody may open (storage/overlay/…/work), and then nothing above it can go.
+  spawnSync("chmod", ["-R", "u+rwX", home]);
   rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 for (const one of wrong) console.error(one);

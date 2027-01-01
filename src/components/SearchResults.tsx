@@ -10,6 +10,7 @@ import { landOnSearchHit } from "@/lib/focus-message";
 import { readAheadIntent } from "@/state/use-thread-prefetch";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { t } from "@/lib/i18n";
+import { ArchiveResults } from "@/lazurio/ArchiveResults";
 
 const DEBOUNCE_MS = 250;
 
@@ -79,6 +80,7 @@ export function SearchResults({ query, onLanded }: { query: string; onLanded: ()
           </button>
         );
       })}
+      <ArchiveResults query={q} />
     </div>
   );
 }
