@@ -46,3 +46,10 @@ it("does not stand in for a link that signs one person in", async () => {
   expect(asked).toEqual([]);
   expect(await enter("/pair?next=%2Fsettings", server())).toEqual(["/settings"]);
 });
+
+it("opens a conversation by the older MausBot's link, paired or not yet", async () => {
+  const connected = { session: () => json({ kind: "session", id: "s", scopes: ["admin", "client"] }) };
+  expect(await enter("/c/0f9a-1%20b", server(connected))).toEqual(["/?thread=0f9a-1%20b"]);
+  expect(await enter("/c/0f9a", server())).toEqual(["/?thread=0f9a"]);
+  for (const other of ["/c", "/c/a/b", "/canvas"]) expect(await enter(other, server(connected))).toEqual([]);
+});
