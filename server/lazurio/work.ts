@@ -3,6 +3,7 @@
 // travels upstream's own way, as an event of a webhook: one queue behind a busy bot, receipts, the switch in Automations, the mark of
 // outside data. Nothing here calls a model or reads GitHub.
 import { layerOn } from "../../shared/lazurio/areas.ts";
+import { ROUTINE_TURN_GONE } from "../routine-occurrences.ts";
 import type { RoutineRun } from "../routines.ts";
 import type { JsonValue } from "../schema.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
@@ -75,15 +76,14 @@ const CODED: Record<string, WorkCause> = {
   "routines.server.stillBusy": "not-started", "routines.server.busyTooLong": "not-started", "routines.server.duplicate": "not-started",
   "routines.server.failedAfterStreamIdleRetry": "model",
 };
-/** Upstream's words for a turn that vanished (routine-occurrences.ts ROUTINE_TURN_GONE) have no code of their own. */
-const TURN_GONE = "its turn ended without reporting back";
 
 export function causeOf(run: RoutineRun, report: string | undefined): WorkCause | undefined {
   if (run.status === "queued") return run.retried && RETRIED[run.retried];
   if (run.status === "cancelled") return "stopped";
   if (run.status === "completed") return report?.trim() ? undefined : "no-result";
   if (run.status !== "failed") return undefined;
-  if (run.error?.includes(TURN_GONE)) return "server";
+  // A turn that vanished has no code of its own.
+  if (run.error?.includes(ROUTINE_TURN_GONE)) return "server";
   return CODED[run.errorCode ?? ""] ?? (run.retried ? RETRIED[run.retried] : "failed");
 }
 

@@ -1,6 +1,7 @@
 // The contract of lazurio/work.md on made-up runs: what each end and each wait is called, and what a stop ends first. Through the running
 // server, with restarts: work.e2e.test.ts.
 import { expect, test } from "vitest";
+import { ROUTINE_TURN_GONE } from "../routine-occurrences.ts";
 import type { RoutineRun } from "../routines.ts";
 import type { WebhookTrigger } from "../webhooks.ts";
 import { causeOf, createWork, resultOf, type WorkDeps } from "./work.ts";
@@ -15,7 +16,7 @@ test("every end has a fixed word, and a retry of Bots' own is told from an end",
     [{ status: "failed", errorCode: "routines.server.signedOut" }, undefined, "sign-in"], [{ status: "failed", errorCode: "routines.server.overLimit" }, undefined, "time-limit"],
     [{ status: "failed", errorCode: "routines.server.stillBusy" }, undefined, "not-started"],
     [{ status: "failed", errorCode: "routines.server.failedAfterRetry", retried: "provider" }, undefined, "model"],
-    [{ status: "failed", errorCode: "routines.server.failedAfterRetry", retried: "provider", error: "Failed after one automatic retry: its turn ended without reporting back" }, undefined, "server"],
+    [{ status: "failed", errorCode: "routines.server.failedAfterRetry", retried: "provider", error: `Failed after one automatic retry: ${ROUTINE_TURN_GONE}` }, undefined, "server"],
     [{ status: "failed", error: "/home/somebody/secret is missing" }, undefined, "failed"],
   ];
   for (const [fields, said, cause] of cases) expect(causeOf(run(fields), said), JSON.stringify(fields)).toBe(cause);
