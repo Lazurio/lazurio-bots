@@ -30,6 +30,10 @@ Past 1,000 live conversations, finished automatic work goes into an archive in t
 upstream's own removal (`server/lazurio/archive.ts` says what goes and what stays). It limits the harm of upstream's one file for all
 conversations until their database is on; then it is measured again and may go. `lazurio/check-long-history.mjs` proves it.
 
+**The main bot's template.** The Coordinator comes from `server/lazurio/templates/coordinator-bot.openmaus.json`, with its Czech beside it. To
+change what it is told from the start, change the text and raise `release`: every main bot takes it over at its next start, field by field, and
+only where nobody has changed it since (`server/lazurio/templates.ts`). Its language is the one set for the place (`language` in `config.json`). What no one may change is in `server/lazurio/prompt.ts`.
+
 Bots start with full access, as chats in Lazurio Chat do. Narrower rights mean another Environment.
 
 ## Working here
