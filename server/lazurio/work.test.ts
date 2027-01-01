@@ -7,7 +7,8 @@ import { afterEach, expect, test } from "vitest";
 import { ROUTINE_TURN_GONE } from "../routine-occurrences.ts";
 import type { RoutineRun } from "../routines.ts";
 import type { WebhookTrigger } from "../webhooks.ts";
-import { causeOf, createWork, resultOf, workHeard, type WorkDeps } from "./work.ts";
+import { causeOf, createWork, resultOf, type WorkDeps } from "./work.ts";
+import { workHeard, workLeaves } from "./work-heard.ts";
 
 const run = (more: Partial<RoutineRun> = {}) => ({ id: "r1", webhookId: "h1", deliveryId: "review:acme/app#1@abc", botId: "ada", status: "running", createdAt: 1_000, startedAt: 2_000, threadId: "t1", ...more }) as RoutineRun;
 
@@ -193,4 +194,13 @@ test("opening a source tells whether the bot's AI is signed in, and nothing wher
   expect(await at({ state: "available", authenticated: false, unverified: true })).toBeUndefined();
   expect(await at({ state: "unavailable", authenticated: false })).toBeUndefined();
   expect(await at({ state: "available", authenticated: false }, "codex")).toBeUndefined();
+});
+
+test("what its bot said last is still told once the conversation went into the archive", async () => {
+  const { work, w, turn, again } = await taken();
+  turn({ status: "completed", finishedAt: 5_000, output: "short" });
+  workLeaves("t1");
+  w.said = undefined as never; w.rows = []; w.runs.length = 0;
+  expect(work.list("github", ID)[0]).toMatchObject({ state: "ended", outcome: "completed", result: { kind: "approved" } });
+  expect(again().work.list("github", ID)[0]).toMatchObject({ result: { kind: "approved" }, report: expect.stringContaining("Reviewed.") });
 });

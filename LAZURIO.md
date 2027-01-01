@@ -26,6 +26,10 @@ Before you change an upstream file, look for a place where one line is enough. A
 | Sign-ins, password store, accounts of the engines | The Environment's sign-ins and its vault |
 | MausBot Cloud, tunnels, relay, published pages, updates, offers | Nothing. The Environment has its own address and Lazurio brings releases |
 
+Past 1,000 live conversations, finished automatic work goes into an archive in the data folder and out of the live history, by
+upstream's own removal (`server/lazurio/archive.ts` says what goes and what stays). It limits the harm of upstream's one file for all
+conversations until their database is on; then it is measured again and may go. `lazurio/check-long-history.mjs` proves it.
+
 Bots start with full access, as chats in Lazurio Chat do. Narrower rights mean another Environment.
 
 ## Working here
