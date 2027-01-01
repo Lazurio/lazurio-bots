@@ -14,7 +14,7 @@ import { keptRun, openRecord, type Entry, type Source } from "./work-record.ts";
 export const WORK_CONTRACT = 1;
 const BASE = "/api/lazurio/work", SOURCE = /^\/api\/lazurio\/work\/([a-z][a-z0-9-]{0,39})(\/stop)?$/u;
 /** What upstream keeps of a delivery's id; a longer one would meet another's receipt. */
-const ID_MAX = 200, REPORT_MAX = 4_000, THREADS_MAX = 10_000, KEEP_MS = 7 * 24 * 60 * 60_000, SWEEP_MS = 60 * 60_000;
+const ID_MAX = 200, REPORT_MAX = 4_000, THREADS_MAX = 10_000, KEEP_MS = 7 * 24 * 60 * 60_000, SWEEP_MS = 60 * 60_000, AI_LOOK_MS = 5_000;
 const ENDED: ReadonlySet<string> = new Set(["completed", "failed", "cancelled"]);
 
 /** Why work ended without its bot's own end, or waits to start again, in fixed words: they may be told outside. */
@@ -61,6 +61,9 @@ export interface WorkDeps {
     cancelDirect(threadId: string, reason?: string): void;
     cancelRoom(groupId: string, threadId?: string, reason?: string): void;
   };
+  /** The engine the bot runs on, and how every engine stood when it was last looked at. */
+  engineOf(botId: string): string | undefined;
+  engines(): Promise<ReadonlyArray<{ instanceId: string; snapshot: { state: string; authenticated?: boolean; unverified?: boolean } }>>;
   bots(): ReadonlyArray<{ id: string; name: string; hidden?: boolean }>;
   lastMessage(threadId: string, botId: string): string | undefined;
   /** Refuses while a backup or a restore owns the data; the returned function lets it go. */
@@ -76,7 +79,8 @@ export function resultOf(text: string | undefined): WorkView["result"] {
   return found ? { kind: found[1]!, ...(found[2] ? { url: found[2] } : {}) } : undefined;
 }
 
-const RETRIED: Record<NonNullable<RoutineRun["retried"]>, WorkCause> = { usage_limit: "limit", rate_limited: "limit", restarted: "server", stalled: "model", provider: "model", failed: "failed" };
+/** Why Bots started a run again. `failed` is a turn whose AI broke off with an error nobody knows, such as its program crashing. */
+const RETRIED: Record<NonNullable<RoutineRun["retried"]>, WorkCause> = { usage_limit: "limit", rate_limited: "limit", restarted: "server", stalled: "model", provider: "model", failed: "model" };
 const CODED: Record<string, WorkCause> = {
   "routines.server.signedOut": "sign-in", "routines.server.overLimit": "time-limit", "routines.server.overOwnLimit": "time-limit",
   "routines.server.stillBusy": "not-started", "routines.server.busyTooLong": "not-started", "routines.server.duplicate": "not-started",
@@ -168,10 +172,18 @@ export function createWork(deps: WorkDeps) {
   };
   sweep();
 
+  /** Whether the bot's AI is signed in. Undefined where nobody can say: then the work itself shows it. */
+  const aiOf = async (botId: string): Promise<"ready" | "signed-out" | undefined> => {
+    const late = new Promise<[]>((done) => { setTimeout(done, AI_LOOK_MS, []).unref(); });
+    const engine = (await Promise.race([deps.engines().catch(() => []), late])).find((one) => one.instanceId === deps.engineOf(botId))?.snapshot;
+    if (!engine || engine.unverified || engine.state !== "available") return undefined;
+    return engine.authenticated === false ? "signed-out" : "ready";
+  };
+
   return {
     health: () => ({ contract: WORK_CONTRACT, startedAt }),
     /** The source's webhook as the service wants it, whatever was changed on it. Only a person's pause stays. */
-    open(source: string, body: Record<string, unknown>) {
+    async open(source: string, body: Record<string, unknown>) {
       const bot = botOf(text(body.bot, "bot", 200)), prompt = text(body.instructions, "instructions", 20_000).trim();
       const maxPendingRuns = body.maxPending === undefined ? 6 : Number.isInteger(body.maxPending) && Number(body.maxPending) > 0 && Number(body.maxPending) <= 50 ? Number(body.maxPending) : refuse(400, "invalid", "maxPending must be a whole number from 1 to 50");
       const wanted = { botId: bot.id, prompt, maxPendingRuns };
@@ -181,7 +193,8 @@ export function createWork(deps: WorkDeps) {
       const opened: Source = { webhookId: hook.id, ...wanted };
       if (!fits(hook, opened)) refuse(500, "failed", "the source could not be set as the service wants it");
       record.open(source, opened);
-      return { bot: { id: bot.id, name: bot.name }, paused: !hook.enabled };
+      const ai = await aiOf(bot.id);
+      return { bot: { id: bot.id, name: bot.name }, paused: !hook.enabled, ...(ai ? { ai } : {}) };
     },
     /** Work taken under this id, now or before. Its run and its record are on the disk when this answers. */
     async take(source: string, body: Record<string, unknown>) {
@@ -236,7 +249,7 @@ export function lazurioWork(deps: WorkDeps): RouteHandler {
       const raw = await readBody(req), body = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
       const release = deps.claim();
       try {
-        if (method === "PUT") return json(res, 200, work.open(source, body));
+        if (method === "PUT") return json(res, 200, await work.open(source, body));
         if (stop) return json(res, 200, { work: await work.stop(source, body) });
         const taken = await work.take(source, body);
         return json(res, taken.duplicate ? 200 : 201, taken);
