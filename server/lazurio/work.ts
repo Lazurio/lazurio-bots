@@ -3,6 +3,8 @@
 // travels upstream's own way, as an event of a webhook: one queue behind a busy bot, receipts, the switch in Automations, the mark of
 // outside data. Upstream drops ended runs when it holds too many, so what was taken is kept here (work-record.ts). Nothing here calls
 // a model or reads GitHub.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { layerOn } from "../../shared/lazurio/areas.ts";
 import type { RoutineRun } from "../routines.ts";
 import type { JsonValue } from "../schema.ts";
@@ -16,6 +18,8 @@ export const WORK_CONTRACT = 1;
 const BASE = "/api/lazurio/work", SOURCE = /^\/api\/lazurio\/work\/([a-z][a-z0-9-]{0,39})(\/stop)?$/u;
 /** What upstream keeps of a delivery's id; a longer one would meet another's receipt. */
 const ID_MAX = 200, REPORT_MAX = 4_000, THREADS_MAX = 10_000, KEEP_MS = 7 * 24 * 60 * 60_000, SWEEP_MS = 60 * 60_000, AI_LOOK_MS = 5_000;
+/** What the older MausBot, which handed work over by itself, kept of it in the data folder: the webhook it did so by. */
+const EARLIER = { github: "github-intake.json" }, EARLIER_ENDED_MS = 60 * 60_000;
 const ENDED: ReadonlySet<string> = new Set(["completed", "failed", "cancelled"]);
 
 /** Why work ended without its bot's own end, or waits to start again, in fixed words: they may be told outside. */
@@ -55,7 +59,7 @@ export interface WorkDeps {
     currentSecret(id: string, mintIfUnreached: boolean): { secret: string | null } | null;
     receive(endpointId: string, secret: string, event: WebhookEvent): WebhookReceiveResult | Promise<WebhookReceiveResult>;
   };
-  routines(): { runById(id: string): RoutineRun | undefined; cancelRun(id: string, reason?: string): Promise<unknown> };
+  routines(): { runById(id: string): RoutineRun | undefined; listRuns(): RoutineRun[]; cancelRun(id: string, reason?: string): Promise<unknown> };
   dataDir: string;
   coordinator: {
     job(threadId: string, since: number): { rows: readonly TreeRow[] };
@@ -106,6 +110,10 @@ const PLAIN = { eventTypes: [], payloadFilter: null, groupId: null, delivery: "r
 const fits = (hook: WebhookTrigger, source: Source): boolean => hook.botId === source.botId && hook.prompt === source.prompt && hook.maxPendingRuns === source.maxPendingRuns &&
   !hook.automationId && !hook.eventTypes?.length && !hook.payloadFilter && !hook.groupId && hook.delivery !== "post" && hook.runOn !== "cloud" && !hook.sameConversation;
 
+function earlierWebhook(file: string): string | undefined {
+  try { const { webhookId } = JSON.parse(readFileSync(file, "utf8")) as { webhookId?: unknown }; return typeof webhookId === "string" && webhookId ? webhookId : undefined; } catch { return undefined; }
+}
+
 export function createWork(deps: WorkDeps) {
   const now = deps.now ?? Date.now, seen = new Map<string, number>(), record = openRecord(deps.dataDir);
   deps.observe(({ threadId }) => {
@@ -131,6 +139,14 @@ export function createWork(deps: WorkDeps) {
 
   const hear = (run: RoutineRun) => { const entry = record.ofRun(run.id); if (entry) record.note({ ...entry, run: keptRun(run) }); };
   listenToRuns("work", hear);
+  // Work an older MausBot had begun goes on here after the move, so the service has to find it, or it would hand all of it over again.
+  for (const [source, file] of Object.entries(EARLIER)) {
+    const webhookId = earlierWebhook(join(deps.dataDir, file));
+    for (const run of webhookId ? deps.routines().listRuns() : []) {
+      if (run.webhookId !== webhookId || !run.deliveryId || run.deliveryId.length > ID_MAX || record.get(source, run.deliveryId)) continue;
+      if (!ENDED.has(run.status) || (run.finishedAt ?? 0) > now() - EARLIER_ENDED_MS) record.keep({ source, id: run.deliveryId, botId: run.botId, run: keptRun(run) });
+    }
+  }
   // What changed while nobody listened. An unfinished run that is gone was dropped after an end nobody heard.
   for (const entry of record.all()) {
     if (ENDED.has(entry.run.status)) continue;

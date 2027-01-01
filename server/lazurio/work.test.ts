@@ -1,6 +1,6 @@
 // The contract of lazurio/work.md on made-up runs: what each end and each wait is called, and what a stop ends first. Through the running
 // server, with restarts: work.e2e.test.ts.
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
@@ -32,6 +32,23 @@ test("a result is the last line alone, written exactly", () => {
   for (const text of [undefined, "", "LAZURIO-RESULT approved https://a.example\nand more", "LAZURIO-RESULT approved http://a.example", "say LAZURIO-RESULT approved", "LAZURIO-RESULT Approved"]) expect(resultOf(text)).toBeUndefined();
 });
 
+test("what an older MausBot had begun is found under its id, goes on here and is not begun again", async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "lazurio-work-")), old = (id: string, more: Partial<RoutineRun>) => run({ id, webhookId: "old", deliveryId: `gh:${id}`, threadId: `t-${id}`, ...more });
+  const runs = [old("going", {}), old("again", { status: "queued", retried: "restarted", retryAt: 9_000 }), old("just", { status: "failed", finishedAt: 7_000 - 60_000 + 3_600_000 }), old("long", { status: "completed", finishedAt: 7_000 - 1 }), old("other", { webhookId: "a person's" }), old("nameless", { deliveryId: undefined })];
+  const now = 7_000 + 3_600_000;
+  expect(start({ runs, now }, dataDir).work.list("github", null)).toEqual([]);
+  writeFileSync(join(dataDir, "github-intake.json"), JSON.stringify({ version: 1, webhookId: "old", records: [] }));
+  const { work, w } = start({ runs, now }, dataDir), ids = () => work.list("github", null).map((one) => one.id).sort();
+  expect(ids()).toEqual(["gh:again", "gh:going", "gh:just"]);
+  expect(work.list("github", "gh:again")).toMatchObject([{ run: "again", state: "queued", retries: true, cause: "server" }]);
+  await work.open("github", { bot: "Ada", instructions: "Review." });
+  expect(await work.take("github", { id: "gh:going", event: "github.review" })).toMatchObject({ duplicate: true, work: { run: "going", state: "running" } });
+  expect(w.told).not.toContain("receive");
+  workHeard({ kind: "routine.run", run: { ...runs[0], status: "completed", finishedAt: now } });
+  expect(work.list("github", "gh:going")).toMatchObject([{ state: "ended", outcome: "completed", result: { kind: "approved" } }]);
+  expect((await work.stop("github", { id: "gh:again", reason: "superseded" })).run).toBe("again");
+});
+
 const folders: string[] = [];
 afterEach(() => { for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true }); });
 const ID = "review:acme/app#1@abc";
@@ -47,7 +64,7 @@ function start(world: Partial<World> = {}, dataDir = mkdtempSync(join(tmpdir(), 
     dataDir, engineOf: () => "claude", engines: async () => w.engines,
     webhooks: { list: () => w.hooks, create: (input: object) => { const webhook = { id: `h${w.hooks.length + 1}`, endpointId: "e1", enabled: true, runOn: "maus", ...input } as WebhookTrigger; w.hooks.push(webhook); return { webhook }; },
       update: (id: string, patch: object) => { w.told.push("update"); return Object.assign(w.hooks.find((one) => one.id === id)!, patch); }, currentSecret: () => ({ secret: "s" }), receive: (_endpoint: string, _secret: string, event: object) => w.receive(event) },
-    routines: () => ({ runById: (id: string) => w.runs.find((one) => one.id === id), cancelRun: async (id: string) => { w.told.push(`run ${id}`); const at = w.runs.find((one) => one.id === id); if (at) { Object.assign(at, { status: "cancelled", finishedAt: 9_000 }); workHeard({ kind: "routine.run", run: at }); } } }),
+    routines: () => ({ runById: (id: string) => w.runs.find((one) => one.id === id), listRuns: () => w.runs, cancelRun: async (id: string) => { w.told.push(`run ${id}`); const at = w.runs.find((one) => one.id === id); if (at) { Object.assign(at, { status: "cancelled", finishedAt: 9_000 }); workHeard({ kind: "routine.run", run: at }); } } }),
     coordinator: { job: () => ({ rows: w.rows }), cancelDirect: (thread: string) => { w.told.push(`direct ${thread}`); }, cancelRoom: (group: string, thread: string) => { w.told.push(`room ${group} ${thread}`); } },
     bots: () => [{ id: "ada", name: "Ada" }, { id: "b1", name: "Bob" }, { id: "b2", name: "bob" }, { id: "old", name: "Old", hidden: true }],
     lastMessage: () => w.said, claim: () => () => {}, observe: (listener: never) => listeners.push(listener), now: () => w.now,
