@@ -9,6 +9,7 @@ import * as mdb from "../message-db.ts";
 import type { RoutineRun } from "../routines.ts";
 import type { TaskRecord } from "../store.ts";
 import { readCopy } from "./archive-copy.ts";
+import { readable } from "./archive-recall.ts";
 import { ARCHIVE_QUIET_MS, createArchive, type ArchiveDeps } from "./archive.ts";
 
 const folders: string[] = [], open: Array<{ close(): void }> = [];
@@ -44,10 +45,14 @@ test("finished automatic work goes, with what it handed on, and is found again b
   const root = ran(ada, { webhookId: "h", deliveryId: "review:acme/app#7@abc" }, { title: "Posudek změny", activity: "idle" }, "Žluťoučký kůň prošel.");
   const helper = add(bob, { openedBy: { kind: "work", botId: "ada", name: "Ada", threadId: root.threadId } as never }, "Helper read the tests"), deeper = add(ada, { openedBy: { kind: "work", botId: "bob", name: "Bob", threadId: helper.threadId } as never });
   say(root.threadId, "An abandoned branch about turtles");
+  db().prepare("INSERT OR REPLACE INTO thread_state VALUES (?, (SELECT id FROM messages WHERE thread_id = ? ORDER BY rowid LIMIT 1))").run(root.threadId, root.threadId);
   expect(await archive.pass()).toMatchObject({ live: 0, archived: 3 });
   expect(live()).toEqual([]);
   expect(w.leaving.sort()).toEqual([root.threadId, helper.threadId, deeper.threadId].sort());
   for (const [query, threadId] of [["zlutoucky", root.threadId], ["TURTLE", root.threadId], ["posudek", root.threadId], ["helper tests", helper.threadId]] as const) expect(archive.search(query).map((hit) => hit.threadId), query).toEqual([threadId]);
+  // To be read by a person: every version of an answer, and which of them the conversation did not end on.
+  const read = readable(readCopy(archive.pathOf(root.threadId)!));
+  expect(read.messages.map((one) => [one.text, one.otherVersion])).toEqual(expect.arrayContaining([["An abandoned branch about turtles", true], ["Žluťoučký kůň prošel.", undefined]]));
   // A request finds all that came of it.
   expect(archive.search("acme/app#7").map((hit) => hit.threadId).sort()).toEqual([root.threadId, helper.threadId, deeper.threadId].sort());
   expect(archive.search("turtles", { botId: "bob" })).toEqual([]);

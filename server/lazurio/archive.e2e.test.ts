@@ -61,6 +61,9 @@ describe.skipIf(process.platform === "win32")("the archive in the running server
     const { found } = (await ask("GET", "/api/lazurio/archive/search?q=turtles")).body;
     expect(found).toEqual([expect.objectContaining({ threadId: gone, botName: "Reviewer", request: "review:acme/app#1@abc" })]);
     const copy = (await ask("GET", `/api/lazurio/archive/${gone}`)).body;
+    const read = (await ask("GET", `/api/lazurio/archive/${gone}/messages`)).body;
+    expect(read.messages.map((one: { text: string }) => one.text).join("\n")).toMatch(/Turtles[^]*hello from fake claude$/);
+    expect(JSON.stringify(read)).not.toMatch(/resumeCursors|parentId/);
     expect(JSON.stringify(copy.tables.messages)).toContain("hello from fake claude");
     expect(await ask("GET", `/api/lazurio/archive/${kept}`)).toMatchObject({ status: 404 });
     // The service asks as before, and the same id still starts nothing.
