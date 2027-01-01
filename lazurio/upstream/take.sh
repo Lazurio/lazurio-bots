@@ -43,7 +43,7 @@ together lint npx oxlint --deny-warnings .
 together layers node scripts/check-layer-imports.mjs
 together build npx vite build --outDir "$out/dist" --emptyOutDir
 together package pn build:server
-together ours npx vitest run src/lazurio shared/lazurio server/lazurio src/components/settings/lazurio-pages.test.ts scripts/testing/*ratchet*.test.ts server/app-settings/places.test.ts --passWithNoTests
+together ours npx vitest run src/lazurio shared/lazurio server/lazurio src/components/settings/lazurio-pages.test.ts scripts/testing/*ratchet*.test.ts server/app-settings/places.test.ts server/windows-hide.test.ts scripts/testing/source-coverage-map.test.ts scripts/testing/phone-route-coverage.test.ts src/components/lazy-screens.test.ts --passWithNoTests
 together off node lazurio/check-off.mjs
 for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
 [ "$failed" = 0 ] || { echo "take: settle what failed above and run this again" >&2; exit 1; }
