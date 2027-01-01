@@ -35,7 +35,10 @@ It imports, merges, builds and checks, and stops at the first thing that needs a
 `announcements/thread-rows.json` on upstream's `main` is its emergency brake for how conversations are stored. We do not follow
 it on our own: when it names a version we run, the next takeover or a fix of ours answers it.
 
-Then open a pull request from the branch `take-<tag>`. When its head is final, put the label `release` on it: upstream's own suite and the click-through in all three modes run once on clean runners (about 400 runner minutes, an hour on the clock). A push clicks only part of the way. On an Environment some 300 of upstream's tests fail with or without our changes; to look at one here, run `lazurio/upstream/suite.sh <file>` in a checkout nobody works in, and the same file on the branch `upstream`. Checks and the review are never skipped
+Then open a pull request from the branch `take-<tag>`. When its head is final, put the label `release` on it: upstream's own
+suite and the click-through in all three modes run on clean runners, about an hour on the clock. The repository is public, so
+runner time costs nothing and is no reason to leave a check out. A push to a pull request clicks only part of the way, to answer
+soon; every merge into `main` runs all of it again. On an Environment some 300 of upstream's tests fail with or without our changes; to look at one here, run `lazurio/upstream/suite.sh <file>` in a checkout nobody works in, and the same file on the branch `upstream`. Checks and the review are never skipped
 to save time. Merge it with a merge commit: a squash would cut `main` off from `upstream`, and the next release would conflict
 everywhere.
 

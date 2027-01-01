@@ -1,9 +1,16 @@
 # Licensing
 
-OpenMausBot is open source under the [Apache License 2.0](LICENSE), with one
-carve-out and a few notes.
+Lazurio Bots is open source under the [Apache License 2.0](LICENSE), as is
+OpenMausBot, which it is built from. Lazurio maintains this repository. The
+authors of OpenMausBot hold the copyright in their work, and neither maintain
+nor endorse this one.
 
-## The carve-out: `enterprise/`
+Upstream's folder `enterprise/` is under a commercial license and is **not in
+this repository**, neither in its tree nor in its history
+([`UPSTREAM.md`](UPSTREAM.md)). Nothing here needs or takes a license key. The
+next section is upstream's, about its own repository.
+
+## Upstream's carve-out: `enterprise/`
 
 Everything under `enterprise/` is source-available under the
 [OpenMausBot Enterprise License](enterprise/LICENSE), not Apache 2.0. You may
@@ -30,13 +37,13 @@ data and configuration, never as a fork.
 
 ## Contributions
 
-- Outside `enterprise/`: contribute under Apache 2.0. No DCO sign-off or CLA is
-  required. Submit only code you wrote or have the right to contribute.
-- Inside `enterprise/`: sign the [Contributor License Agreement](CLA.md) once, by
-  commenting on your pull request. It lets the project keep that folder under
-  its own license while still accepting your work.
-- The open-core boundary, the cloud seam and this file are covered by
-  [`CODEOWNERS`](.github/CODEOWNERS): a maintainer reviews changes there.
+- Contribute under Apache 2.0. No DCO sign-off or CLA is required. Submit only
+  code you wrote or have the right to contribute. [`CLA.md`](CLA.md) is
+  upstream's, for its `enterprise/`, and asks nothing of you here.
+- What is wrong in upstream's own code belongs to
+  [OpenMausBot](https://github.com/milind-soni/OpenMausBot); it comes here with
+  a release.
+- Lazurio reviews every change ([`CODEOWNERS`](.github/CODEOWNERS)).
 
 ## Third-party components and trademarks
 

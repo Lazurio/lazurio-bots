@@ -1,6 +1,11 @@
 # Every file of upstream that Lazurio changes, and why. lazurio/upstream/check-seams.sh fails on any other change.
 # At most this many changed lines each: a seam calls Lazurio's own code, it does not hold any.
 # A seam stands away from lists that upstream keeps changing, its import too: between other imports it would conflict.
+.github/CODEOWNERS	2	who reviews changes here (LICENSING.md)
+.github/FUNDING.yml	1	nobody sponsors upstream through our page
+AGENTS.md	4	the repository is public, and where our own rules are
+LICENSING.md	17	whose this repository is, and that enterprise/ is not in it
+SECURITY.md	5	where a vulnerability of Lazurio Bots is reported
 companion/desktop-only-routes.ts	2	our addresses are none of upstream's phone app (shared/lazurio/browser.ts)
 scripts/mcp-base-url.ts	3	a token and a tool's request go only to the server of this data folder (server/lazurio/own-server.ts)
 server/brand.ts	2	our name instead of a trademark (shared/lazurio/name.ts)
