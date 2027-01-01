@@ -80,7 +80,7 @@ export function LazurioScreen({ place }: { place: Place }) {
       {shell === "ready" ? createElement("lazurio-screen", { ref: element, tabIndex: -1, screen: place.screen, at: place.at, lang: spoken(),
         ...(phone ? { phone: "" } : {}), class: "block min-h-0 flex-1", style: SCREEN_LOOK })
         : <div role={shell === "silent" ? "alert" : "status"} className="m-auto flex max-w-[44ch] flex-col items-center gap-3 p-6 text-center text-[14px] text-ink-secondary">
-          {shell === "silent" ? <><p>{words().silent}</p><button type="button" className="ui-button" onClick={() => location.reload()}>{words().retry}</button></> : name}
+          {shell === "silent" ? <><p>{words().silent}</p><button type="button" className="ui-button" onClick={() => setShell("waiting")}>{words().retry}</button></> : name}
         </div>}
     </section>
   );

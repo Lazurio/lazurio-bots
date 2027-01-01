@@ -52,7 +52,12 @@ export const sectionOf = (at: string): Section => SECTIONS.find((name) => name =
 
 /** Served by the Environment on this page's own origin. The browser runs it once, however many ask. */
 const SHELL_SCRIPT = "/.lazurio/shell.js";
-export const loadShell = (): Promise<ShellModule> => import(/* @vite-ignore */ SHELL_SCRIPT);
+let shell: Promise<ShellModule> | null = null, failures = 0;
+/** A browser may remember that a script did not load, so the next try asks by another address. */
+export function loadShell(): Promise<ShellModule> {
+  shell ??= (import(/* @vite-ignore */ failures ? `${SHELL_SCRIPT}?again=${failures}` : SHELL_SCRIPT) as Promise<ShellModule>).catch((error: unknown) => { shell = null; failures += 1; throw error; });
+  return shell;
+}
 /** What of the shell's exports Bots use. An older shell has no such one, and then there is no entry. */
 interface ShellModule { subscribeBotsChat?: (listener: (origin: string | null) => void) => () => void }
 
