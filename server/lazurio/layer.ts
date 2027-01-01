@@ -4,6 +4,7 @@ import type { AppConfig } from "../config.ts";
 import type { ManagedPolicy } from "../managed-policy.ts";
 import { PASS, type RouteHandler } from "../routes/pass.ts";
 import { layerOn, OFF_TOOLS, routeOff } from "../../shared/lazurio/areas.ts";
+import { withoutPageCheck } from "./page-check.ts";
 
 // Upstream reads switches and announcements from its repository and applies them to running servers, how conversations are
 // stored among them. What runs here changes only with a release we took. Its own variable turns the reading off.
@@ -57,7 +58,7 @@ export const lazurioRoutes: RouteHandler = async ({ path, res, json }) => {
 };
 
 export function withoutOffTools<T extends { name: string }>(tools: T[]): T[] {
-  return layerOn() ? tools.filter((tool) => !OFF_TOOLS.has(tool.name)) : tools;
+  return layerOn() ? tools.filter((tool) => !OFF_TOOLS.has(tool.name)).map(withoutPageCheck) : tools;
 }
 
 /** The main bot stands first and stays there, as the Chat Coordinator does among the chats. */

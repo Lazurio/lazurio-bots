@@ -25,7 +25,7 @@ if ! git merge-base --is-ancestor "$(git log -1 --format=%H --grep="^Upstream-Ta
 fi
 
 pn() { npx --yes "$(sed -n 's/.*"packageManager": "\(pnpm@[0-9.]*\).*/\1/p' package.json)" "$@"; }
-step install pn install --frozen-lockfile --prefer-offline
+step install env CI=true npx --yes "$(sed -n 's/.*"packageManager": "\(pnpm@[0-9.]*\).*/\1/p' package.json)" install --frozen-lockfile --prefer-offline
 step seams lazurio/upstream/check-seams.sh upstream
 failed=0; pids=()
 together() { step "$@" & pids+=($!); }
@@ -36,7 +36,7 @@ together lint npx oxlint --deny-warnings .
 together layers node scripts/check-layer-imports.mjs
 together build npx vite build --outDir "$out/dist" --emptyOutDir
 together package pn build:server
-together ours npx vitest run src/lazurio shared/lazurio server/lazurio src/components/settings/lazurio-pages.test.ts --passWithNoTests
+together ours npx vitest run src/lazurio shared/lazurio server/lazurio src/components/settings/lazurio-pages.test.ts scripts/testing/*ratchet*.test.ts server/app-settings/places.test.ts --passWithNoTests
 together off node lazurio/check-off.mjs
 for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
 [ "$failed" = 0 ] || { echo "take: settle what failed above and run this again" >&2; exit 1; }

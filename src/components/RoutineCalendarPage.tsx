@@ -249,8 +249,7 @@ function toContextAttachments(attachments: Attachment[]): Array<RoutineContextAt
   }]);
 }
 
-import { layerOn } from "../../shared/lazurio/areas";
-export function EventEditor({
+import { layerOn } from "../../shared/lazurio/areas"; export function EventEditor({
   seed,
   bots,
   lockedBotId,

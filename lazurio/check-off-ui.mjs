@@ -38,10 +38,10 @@ const inPage = `(() => {
   // Every load starts from the same first screen: a click that hid the sidebar must not decide what is found after it.
   try { localStorage.clear(); localStorage.setItem("omb-advanced-mode", "${mode}"); } catch {}
   // Nothing is written: a click that pauses, renames or deletes would change what the other tabs find. Its address is still noted.
-  window.__asked = []; const real = window.fetch;
+  window.__asked = []; window.__ever = []; const real = window.fetch;
   window.fetch = function (input, init) {
     const path = new URL(typeof input === "string" ? input : input.url ?? String(input), location.href).pathname, method = (init?.method ?? input.method ?? "GET").toUpperCase();
-    window.__asked.push(path);
+    window.__asked.push(path); window.__ever.push(path);
     if (method !== "GET" && method !== "HEAD" && path.startsWith("/api/") && !path.startsWith("/api/auth/")) return Promise.resolve(new Response('{"error":"not during this check"}', { status: 503, headers: { "content-type": "application/json" } }));
     return real.apply(this, arguments);
   };
@@ -54,7 +54,8 @@ const inPage = `(() => {
   // Where a control stands: the menu or dialog on top by its name, its heading or its first item. The same control there is tried once.
   window.__place = () => { const el = top(); if (!el) return ""; const by = el.getAttribute("aria-labelledby"); return name(el.getAttribute("aria-label") ? el : (by && document.getElementById(by.split(" ")[0])) || el.querySelector("h1,h2,h3,[role=menuitem],button") || el); };
   // A sign-in or a key belongs to the Environment, so no field for one may be in sight.
-  window.__fields = () => [...document.querySelectorAll("input[type=password],[data-key-row],[data-key-input],[data-code-paste],[data-redirect-paste],[data-engine-setup-api-key],[data-no-engines-api-keys]")].filter(shown).map((el) => el.getAttribute("aria-label") || el.innerText?.slice(0, 60) || el.placeholder || el.tagName);
+  // The password a person makes up for a backup of their own signs nobody in anywhere.
+  window.__fields = () => [...document.querySelectorAll("input[type=password],[data-key-row],[data-key-input],[data-code-paste],[data-redirect-paste],[data-engine-setup-api-key],[data-no-engines-api-keys]")].filter((el) => shown(el) && !el.closest("#backup-export")).map((el) => el.getAttribute("aria-label") || el.innerText?.slice(0, 60) || el.placeholder || el.tagName);
   window.__controls = () => [...(top() ?? document).querySelectorAll("button,[role=menuitem],[role=tab],[role=switch],a[href]")].filter(shown)
     .map((el) => { const card = el.closest("[data-settings-block]"); return { el, key: (card ? card.dataset.settingsBlock + " > " : "") + name(el) }; }).filter((c) => !/^$|> $/.test(c.key));
   window.__spot = (key) => { const c = window.__controls().find((c) => c.key === key); if (!c) return null; if (c.el.tagName === "A") c.el.addEventListener("click", (e) => e.preventDefault(), { once: true });
@@ -71,14 +72,16 @@ async function tab() {
   const { targetId } = await ask(2, "Target.createTarget", { url: "about:blank", browserContextId });
   const socket = await connect(`ws://127.0.0.1:${debug}/devtools/page/${targetId}`);
   let id = 0; const waiting = new Map();
-  socket.onmessage = ({ data }) => { const m = JSON.parse(data); if (m.id) { waiting.get(m.id)?.(m); waiting.delete(m.id); } else if (m.method === "Page.javascriptDialogOpening") void send("Page.handleJavaScriptDialog", { accept: m.params.type === "beforeunload" }); };
+  // What the page still waits for: its code and its data. A stream that stays open is let go after five seconds.
+  const loading = new Map(), quiet = () => ![...loading.values()].some((since) => Date.now() - since < 5_000);
+  socket.onmessage = ({ data }) => { const m = JSON.parse(data); if (m.id) { waiting.get(m.id)?.(m); waiting.delete(m.id); } else if (m.method === "Network.requestWillBeSent") { if (!/EventSource|WebSocket|Ping/.test(m.params.type)) loading.set(m.params.requestId, Date.now()); } else if (/^Network\.loading(Finished|Failed)$/.test(m.method)) loading.delete(m.params.requestId); else if (m.method === "Page.javascriptDialogOpening") void send("Page.handleJavaScriptDialog", { accept: m.params.type === "beforeunload" }); };
   const send = (method, params = {}) => new Promise((done) => {
     const own = ++id, late = setTimeout(() => { waiting.delete(own); if (list) console.log(`no answer to ${method} ${String(params.expression ?? "").slice(0, 80)}`); done({}); }, 10_000);
     waiting.set(own, (m) => { clearTimeout(late); done(m); }); socket.send(JSON.stringify({ id: own, method, params }));
   });
   const run = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result?.result?.value;
   if (phone) await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-  await send("Page.enable"); await send("Page.addScriptToEvaluateOnNewDocument", { source: inPage });
+  await send("Network.enable"); await send("Page.enable"); await send("Page.addScriptToEvaluateOnNewDocument", { source: inPage });
   // A real press and release: menus open on the press, which an element's own click() never sends.
   const click = async (key) => {
     const spot = await run(`window.__spot?.(${JSON.stringify(key)})`); if (!spot) return false;
@@ -86,8 +89,10 @@ async function tab() {
     return true;
   };
   const keys = async () => (await run("window.__controls?.().map((c) => c.key)")) ?? [];
-  /** The page has settled once what is in sight stops changing and moving. */
-  const settle = async () => { let last = ""; for (let i = 0; i < 25; i++) { await wait(120); const now = await run("JSON.stringify(window.__controls?.().map((c) => [c.key, Math.round(c.el.getBoundingClientRect().left)]) ?? [])"); if (now === last && now !== "[]") return; last = now; } };
+  /** The page has settled once nothing it asked for is under way and what is in sight has stopped changing and moving, seen by the page itself: a busy machine is slow to draw. */
+  const settle = async () => { let last = "", same = 0; for (let i = 0; i < 100 && same < 2; i++) {
+    await wait(120); const now = await run("new Promise((done) => { const see = () => done(JSON.stringify(window.__controls?.().map((c) => [c.key, Math.round(c.el.getBoundingClientRect().left)]) ?? [])); requestAnimationFrame(() => requestIdleCallback(see, { timeout: 2000 })); setTimeout(see, 3000); })");
+    same = quiet() && now && now !== "[]" && now === last ? same + 1 : 0; last = now; } };
   const open = async (path) => {
     // A machine that changes its network under way interrupts a load; the load is asked for again.
     for (let i = 0; ; i++) {
@@ -97,12 +102,16 @@ async function tab() {
     }
     await settle();
     // The list of bots can come a moment after the page does.
-    for (const step of path) { if (!await until(step, () => click(step), 3_000).catch(() => false)) return false; await settle(); }
+    for (const step of path) { if (!await until(step, () => click(step), 8_000).catch(() => false)) return false; await settle(); }
     return true;
   };
-  const offer = await fetch(`${base}/api/auth/pairing`, { method: "POST", body: JSON.stringify({ scopes: ["admin", "client"] }), headers: { "content-type": "application/json", origin: base } }).then((r) => r.json());
-  await send("Page.navigate", { url: `${base}/pair#code=${offer.code ?? offer.pairing?.code}` });
-  await until("the pairing page", () => click("Connect")); await until("the paired page", () => run("location.pathname === '/' && window.__controls?.().length > 3"), 15_000).catch(() => open([]));
+  // A busy machine can miss the page that signs the tab in; it is asked for again with a code of its own.
+  for (let turn = 1; ; turn++) try {
+    const offer = await fetch(`${base}/api/auth/pairing`, { method: "POST", body: JSON.stringify({ scopes: ["admin", "client"] }), headers: { "content-type": "application/json", origin: base } }).then((r) => r.json());
+    await send("Page.navigate", { url: `${base}/pair#code=${offer.code ?? offer.pairing?.code}` });
+    await until("the pairing page", () => click("Connect")); await until("the paired page", () => run("location.pathname === '/' && window.__controls?.().length > 3"), 15_000).catch(() => open([]));
+    break;
+  } catch (error) { if (turn === 4) throw error; }
   return { run, keys, settle, open, click };
 }
 
@@ -131,29 +140,43 @@ try {
     for (;;) {
       const next = queue.shift();
       if (!next) { if (!busy) return; await wait(100); continue; }
-      const { path, fresh } = next; busy++;
+      // What a page that would not open again kept from being tried is tried later; what never works is counted, never dropped.
+      const { path, fresh, turn = 0 } = next; let left = next.left; busy++;
+      const later = (rest) => { if (!rest.length) return; if (turn < 4) queue.push({ path, fresh, left: rest, turn: turn + 1 }); else missed.push(...rest.map((key) => [...path, key].join(" › "))); };
       if (list) console.log(`${Math.round(performance.now() / 1000)} s  ${met.length} tried, ${queue.length} waiting  ${path.join(" › ") || "the first screen"}`);
       try {
-        if (!await page.open(path)) { if (next.again) missed.push(path.join(" › ")); else queue.push({ ...next, again: true }); continue; }
+        if (!await page.open(path)) { if (left) later(left); else if (turn < 2) queue.push({ ...next, turn: turn + 1 }); else missed.push(path.join(" › ")); continue; }
         await learn();
-        for (const key of claim(path, await page.keys(), fresh, await page.run("window.__place()"))) {
+        left ??= claim(path, await page.keys(), fresh, await page.run("window.__place()"));
+        while (left.length) {
+          const key = left.shift();
           // Signing out ends the visit; everything else happens on data made for this check.
           if (/^(Sign out|Close|Close settings)$/.test(key)) continue;
           let before = await page.keys();
           if (!before.includes(key)) {
-            if (!await page.open(path)) break;
+            if (!await page.open(path)) { later([key, ...left]); break; }
             // On a busy machine the last part of a page comes after it seemed settled.
             before = await until(key, async () => { const now = await page.keys(); return now.includes(key) && now; }, 5_000).catch(() => page.keys());
           }
           if (!await page.click(key)) { missed.push([...path, key].join(" › ")); continue; }
           await page.settle();
-          const off = [...new Set((await page.run("window.__asked") ?? []).filter((asked) => routeOff(asked) && !byItself.has(asked)))];
+          const leads = async () => [...new Set((await page.run("window.__asked") ?? []).filter((asked) => routeOff(asked) && !byItself.has(asked)))];
+          let off = await leads();
+          // What a page asks by itself can come late, and what is refused is asked again on some later drawing. So the click is made again
+          // on a page that has only just asked it: a control that leads there does it every time.
+          const late = off.filter((asked) => alone.includes(asked));
+          if (late.length) {
+            if (!await page.open(path)) { later([key, ...left]); break; }
+            await until("the page's own request", async () => { const ever = await page.run("window.__ever") ?? []; return late.every((asked) => ever.includes(asked)); }, 30_000).catch(() => undefined);
+            if (!await page.click(key)) { later([key, ...left]); break; }
+            await page.settle(); off = await leads();
+          }
           if (off.length) { dead.set([...path, key].join(" › "), off); console.error(`DEAD  ${[...path, key].join(" › ")}  →  ${off.join(" ")}`); }
           const fields = await page.run("window.__fields()") ?? [];
           if (fields.length) { dead.set([...path, key].join(" › "), fields); console.error(`KEY  ${[...path, key].join(" › ")}  →  ${fields.join(", ")}`); }
           const after = await page.keys(), added = after.filter((k) => !before.includes(k));
           if (added.length && path.length + 1 < DEPTH) queue.push({ path: [...path, key], fresh: added });
-          if (JSON.stringify(after) !== JSON.stringify(before) && !await page.open(path)) break;
+          if (JSON.stringify(after) !== JSON.stringify(before) && !await page.open(path)) { later(left); break; }
         }
       } finally { busy--; }
     }
@@ -166,7 +189,7 @@ if (list) for (const line of met.sort()) console.log(line);
 for (const path of missed) console.log(`gone before it was tried  ${path}`);
 // A check that did not get into Settings proves nothing about them.
 const words = JSON.parse(readFileSync(join(root, "src/locales/en.json"), "utf8"));
-const unseen = ["sidebar.menu.settings", "settings.group.ai", "settings.page.features", "settings.page.importExport", "settings.section.appearance", "sidebar.nav.automations"]
+const unseen = ["sidebar.menu.settings", "settings.group.ai", "settings.page.features", "settings.page.importExport", "settings.section.appearance", "sidebar.nav.automations", ...(mode === "0" ? ["botPanel.advanced.title", "botPanel.avatar.more"] : ["botSettings.sections.identity"])]
   .map((key) => words[key]).filter((word) => !met.some((path) => path.endsWith(word)));
 // Some controls do harm without asking an address first. None of them may have been in sight.
 const NEVER = ["model.addApiKeys", "botIdentity.ai.openImageSettings", "automations.editor.app.cloud", "routines.runsOn.boat", "automations.newBox.whenAppEvent", "automations.recipes.open", "people.invite", "settings.simple.people.invite", "settings.simple.ai.setUp", "call.live.callWith", "chat.speak.read"];
@@ -174,4 +197,7 @@ for (const key of NEVER) if (!words[key]) { dead.set(key, []); console.error(`up
 if (unseen.length) console.error(`NOT REACHED  ${unseen.join(", ")}`);
 console.log(`asked by the page as it opens; what shows the answer must be hidden: ${alone.sort().join(" ") || "nothing"}`);
 console.log(`${met.length} controls tried, ${missed.length} gone before that, ${dead.size} lead to what is off`);
-process.exit(dead.size || unseen.length ? 1 : 0);
+// A few menus close by themselves. More than that means that this machine was too busy to look, which is no pass.
+const blind = missed.length > Math.max(10, met.length * 0.03);
+if (blind) console.error("TOO MUCH WAS NOT TRIED  run it again on a quieter machine");
+process.exit(dead.size || unseen.length || blind ? 1 : 0);
