@@ -12,12 +12,13 @@ import {
   useAnnouncedTabs,
   viewTabOfLink,
 } from "./browser-panel";
-import { api, useStore, type Bot } from "@/state/store";
+import { api, type Bot } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-select";
 import { LazurioBrowserPanel } from "./BrowserPanel";
 
 /** Opens the bot's panel on its browser, on `tabId` when given. */
 export function useOpenBrowserTab(botId: string) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   return useCallback((tabId?: string) => {
     if (tabId) requestBrowserTab(botId, tabId);
     dispatch({ type: "toggleComputer", open: true });
@@ -36,7 +37,7 @@ const panelBesideChat = () => typeof window.matchMedia !== "function" || window.
  * for, which the chat's bot then holds, and by itself on a tab a bot's session newly opened. In a room a link opens only a tab a member already holds.
  */
 export function useLazurioBrowserPanel(botIds: readonly string[]): void {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const key = botIds.join(",");
   const open = useCallback((botId: string, tabId: string) => {
     requestBrowserTab(botId, tabId);

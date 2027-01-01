@@ -36,7 +36,8 @@ import {
   type BrowserPanelView,
   type BrowserTabRequest,
 } from "./browser-panel";
-import { ApiError, api, currentTaskBot, useStore, type Bot } from "@/state/store";
+import { ApiError, api, currentTaskBot, type Bot } from "@/state/store";
+import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useCaptionChrome } from "@/components/DesktopCapabilities";
 import { ComputerFilesPane } from "@/components/ComputerFilesPane";
 import { RoutinesSection } from "@/components/bot-settings/RoutinesSection";
@@ -93,7 +94,8 @@ const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-
 
 export function LazurioBrowserPanel({ bot: profileBot }: { bot: Bot }) {
   const { dragProps } = useCaptionChrome();
-  const { state, dispatch } = useStore();
+  const dispatch = useStoreDispatch();
+  const state = useStoreSelector((all) => ({ dataResultFocus: all.dataResultFocus, routines: all.routines, routineRuns: all.routineRuns }), sameFields);
   const bot = currentTaskBot(profileBot);
   const advanced = useAdvancedMode();
   const words = useBrowserWords();

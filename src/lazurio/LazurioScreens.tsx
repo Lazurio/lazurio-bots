@@ -1,16 +1,16 @@
 import { createElement, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { AppWindow, FolderOpen, Plug, Settings } from "lucide-react";
+import { AppWindow, CircleDot, FolderOpen, Plug, Settings } from "lucide-react";
 
 import { layerOn } from "../../shared/lazurio/areas";
 import { cn } from "@/lib/cn";
 import { activeLocale } from "@/lib/i18n";
-import { leaveScreens, loadShell, openPlace, SCREENS, sectionOf, sectionsHere, usePlace, type Place, type Screen, type Section } from "./screens";
+import { leaveScreens, loadShell, openPlace, SCREENS, sectionOf, sectionsHere, useApprovals, usePlace, type Place, type Screen, type Section } from "./screens";
 
 /** The shell's own names, in the two languages it speaks. */
-const NAMES: Record<"cs" | "en", Record<Screen | "group" | "silent" | "retry", string>> = {
-  cs: { group: "Prostředí", apps: "Aplikace", files: "Soubory", connections: "Napojení", settings: "Nastavení Prostředí",
+const NAMES: Record<"cs" | "en", Record<Screen | "group" | "approvals" | "silent" | "retry", string>> = {
+  cs: { group: "Prostředí", approvals: "Schvalování", apps: "Aplikace", files: "Soubory", connections: "Napojení", settings: "Nastavení Prostředí",
     silent: "Lazurio tuto část nenabídlo. Možná se změnil váš přístup, nebo Lazurio neodpovídá.", retry: "Zkusit znovu" },
-  en: { group: "Environment", apps: "Apps", files: "Files", connections: "Integrations", settings: "Environment settings",
+  en: { group: "Environment", approvals: "Approvals", apps: "Apps", files: "Files", connections: "Integrations", settings: "Environment settings",
     silent: "Lazurio did not offer this part. Your access may have changed, or Lazurio is not responding.", retry: "Try again" },
 };
 /** The shell's elements take these colours of the app around them, so they follow every theme of Bots. */
@@ -105,9 +105,10 @@ function SettingsParts({ at }: { at: string }) {
 
 /** The same on a phone, where upstream keeps its tools in a menu under the list. */
 export function useLazurioTools(): { key: string; label: string; icon: ReactNode; active: boolean; onSelect: () => void }[] {
-  const place = usePlace(), names = words();
+  const place = usePlace(), names = words(), approvals = useApprovals();
   if (!layerOn()) return [];
-  return SCREENS.map((screen) => { const Icon = ICONS[screen]; return { key: `lazurio-${screen}`, label: names[screen], icon: <Icon size={18} />, active: place?.screen === screen, onSelect: () => openPlace({ screen, at: "" }) }; });
+  const inChat = approvals ? [{ key: "lazurio-approvals", label: names.approvals, icon: <CircleDot size={18} />, active: false, onSelect: () => location.assign(approvals) }] : [];
+  return [...inChat, ...SCREENS.map((screen) => { const Icon = ICONS[screen]; return { key: `lazurio-${screen}`, label: names[screen], icon: <Icon size={18} />, active: place?.screen === screen, onSelect: () => openPlace({ screen, at: "" }) }; })];
 }
 
 /** The product's name at the top of the sidebar, which leads to Lazurio Chat. The shell draws it and knows whether there is a Chat. */
@@ -119,16 +120,21 @@ export function LazurioHead({ iconsOnly }: { iconsOnly: boolean }) {
 
 /** The Environment's screens in the sidebar, in Simple and in Advanced mode alike. */
 export function LazurioNav({ iconsOnly }: { iconsOnly: boolean }) {
-  const place = usePlace(), names = words();
+  const place = usePlace(), names = words(), approvals = useApprovals();
   if (!layerOn()) return null;
+  const row = cn("flex min-h-9 items-center rounded-xl text-ink transition-colors focus-visible:-outline-offset-2 motion-reduce:transition-none touch:min-h-11", iconsOnly ? "mx-auto size-[46px] justify-center" : "w-full gap-2 px-3 py-1.5 text-start");
   return (
     <nav data-lazurio-nav="" aria-label={names.group} className="flex flex-col gap-0.5 px-2 py-1">
+      {approvals && <a href={approvals} data-lazurio-open="approvals" aria-label={iconsOnly ? names.approvals : undefined} title={iconsOnly ? names.approvals : undefined} className={cn(row, "hover:bg-ink/[0.06]")}>
+        <CircleDot size={iconsOnly ? 20 : 16} className="shrink-0 text-ink-secondary" />
+        {!iconsOnly && <span className="flex-1 truncate text-[14px] leading-5">{names.approvals}</span>}
+      </a>}
       {SCREENS.map((screen) => {
         const Icon = ICONS[screen], active = place?.screen === screen;
         return (
           <button key={screen} type="button" data-lazurio-open={screen} aria-current={active ? "page" : undefined} aria-label={iconsOnly ? names[screen] : undefined} title={iconsOnly ? names[screen] : undefined}
             onClick={() => openPlace({ screen, at: "" })}
-            className={cn("flex min-h-9 items-center rounded-xl text-ink transition-colors focus-visible:-outline-offset-2 motion-reduce:transition-none touch:min-h-11", iconsOnly ? "mx-auto size-[46px] justify-center" : "w-full gap-2 px-3 py-1.5 text-start", active ? "bg-raised" : "hover:bg-ink/[0.06]")}>
+            className={cn(row, active ? "bg-raised" : "hover:bg-ink/[0.06]")}>
             <Icon size={iconsOnly ? 20 : 16} className={cn("shrink-0", active ? "text-accent" : "text-ink-secondary")} />
             {!iconsOnly && <span className="flex-1 truncate text-[14px] leading-5">{names[screen]}</span>}
           </button>
