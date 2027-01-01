@@ -1,11 +1,12 @@
 // Where a new bot works when nobody says: the folder set for all, unless it is asked to keep one of its own.
-import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { removeTempDir, waitForExit } from "../testing/cleanup.ts";
 import { freePortBlock } from "../testing/ports.ts";
+import { boxEnvironmentAllows } from "../bot-box/env.ts";
 import { defaultBotCwd, newBotCwd } from "./bot-cwd.ts";
 
 const folders: string[] = [];
@@ -19,6 +20,15 @@ test("the folder set for all is where a new bot starts; one it is given, or none
   expect(newBotCwd("", env)).toBe("");
   for (const unset of [{}, { OMB_DEFAULT_BOT_CWD: " " }]) expect(newBotCwd(undefined, unset)).toBeUndefined();
   expect(() => defaultBotCwd({ OMB_DEFAULT_BOT_CWD: join(folder, "missing") })).toThrow("OMB_DEFAULT_BOT_CWD");
+});
+
+test("no variable of ours goes into a bot's box: upstream's test of that cannot know ours", () => {
+  const root = join(import.meta.dirname, "..", ".."), ours = (path: string) => /(?:^|\/)lazurio\//.test(path);
+  const files = execFileSync("git", ["ls-files", "server", "shared"], { cwd: root, encoding: "utf8" }).split("\n").filter((file) => file.endsWith(".ts") && !/\.test\.|\/testing\//.test(file));
+  const names = (from: string[]) => new Set(from.flatMap((file) => readFileSync(join(root, file), "utf8").match(/\bOMB_[A-Z0-9_]+\b/g) ?? []));
+  const theirs = names(files.filter((file) => !ours(file))), added = [...names(files.filter(ours))].filter((name) => !theirs.has(name));
+  expect(added).toEqual(["OMB_DEFAULT_BOT_CWD"]);
+  expect(added.filter((name) => boxEnvironmentAllows(name))).toEqual([]);
 });
 
 test.skipIf(process.platform === "win32")("so does one made through the running server, and the main bot; a folder that is gone stops it, whatever bots it has", async () => {

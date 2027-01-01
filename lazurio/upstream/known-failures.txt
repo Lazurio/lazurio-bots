@@ -5,6 +5,7 @@ scripts/docker-image.test.ts	*	reads upstream's .github/workflows, which we do n
 scripts/testing/workflow-permissions.test.ts	*	reads upstream's .github/workflows, which we do not import
 scripts/ci-scope.test.ts	the repository's import graph runs every test that reads the docs with the docs tests or in static	reads upstream's .github/workflows, which we do not import
 scripts/ci-scope.test.ts	jobs that load only part of the server names the very test files ci.yml's jobs run	reads upstream's .github/workflows, which we do not import
+scripts/ci-scope.test.ts	the repository's import graph runs every test outside the renderer that reads a translation other than English with the locale tests	our Czech words join upstream's texts in src/lib/i18n.ts; which of upstream's own CI jobs runs a test does not matter here, every test runs
 scripts/testing/verification-docs.test.ts	*	reads enterprise/, which its licence keeps out
 server/testing/worker-port.test.ts	leaves no suite picking a raw random port another worker could pick too	lists enterprise/, which its licence keeps out
 scripts/testing/duration-sequencer.test.ts	vitest shard balance weighs only test files that exist, for each CI platform	weighs test files of enterprise/, which its licence keeps out
@@ -20,3 +21,4 @@ server/hosted-access.test.ts	hosted bridge in the full server withdraws hosted r
 server/hosted-access.test.ts	hosted bridge in the full server offers the Slack management link for real agents to hosted admins and members, without sharing credentials	starts the server with enterprise/, which its licence keeps out
 server/hosted-access.test.ts	hosted bridge in the full server treats a session-less local caller as a service by default: the Slack worker's calls work, admin changes need a session	starts the server with enterprise/, which its licence keeps out
 server/hosted-models-api.test.ts	hosted model policy in the full runtime advertises only assignments and reconciles saved choices without changing conversation history	starts the server with enterprise/, which its licence keeps out
+server/bot-box/env.test.ts	the box's environment allow-list every OMB_ name the server knows has a decision: passed to a bot's box or kept on the server	knows nothing of our OMB_DEFAULT_BOT_CWD, which stays on the server; server/lazurio/bot-cwd.test.ts holds that for every name of ours
