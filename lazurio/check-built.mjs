@@ -36,7 +36,8 @@ try {
 } finally {
   server.kill();
   await new Promise((gone) => server.exitCode === null ? server.once("exit", gone) : gone());
-  rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  // What the server started may outlive it for a moment and still write here. The answers above are the check, not the tidying.
+  try { rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (error) { console.warn(`left behind: ${home} (${error.code})`); }
 }
 for (const one of wrong) console.error(one);
 if (wrong.length) process.exit(1);
