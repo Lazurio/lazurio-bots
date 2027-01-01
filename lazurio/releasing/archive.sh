@@ -41,6 +41,8 @@ mkdir -p "$work"/run; tar -xzf "$packed" -C "$work/run"; pkg=$work/run/package
 [ ! -e "$pkg/node_modules" ] || fail "npm packed node_modules"
 node scripts/prepare-duckdb.mjs
 cp -R dist-native/duckdb/linux-x64/node_modules "$pkg/node_modules"
+# Starters that pnpm wrote for the folder they were built in; nothing here calls them, and the path in them differs on every computer.
+find "$pkg/node_modules" -type d -name .bin -prune -exec rm -rf {} +
 [ -z "$(find "$pkg" ! -type f ! -type d)" ] || fail "it contains a link or a special file, which an Environment refuses"
 # Upstream's enterprise part may not be passed on (LICENSING.md), not even a stale build of it.
 for layer in enterprise dist-server/enterprise; do [ ! -e "$pkg/$layer" ] || fail "it contains $layer"; done
@@ -50,7 +52,7 @@ for file in cli.js dist-server/index.js dist-server/openmausbot.js dist/index.ht
 node --experimental-strip-types lazurio/check-built.mjs "$pkg/dist-server"
 
 # The same bytes for the same source, whoever builds them.
-tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$work/run" -cf - package | gzip -n > "$work/$asset"
+tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode='u=rwX,go=rX' -C "$work/run" -cf - package | gzip -n > "$work/$asset"
 # Tried as it is unpacked on an Environment, in a folder of its own with nothing above it to find a package in.
 rm -rf "$work/run"; mkdir "$work/run"; tar -xzf "$work/$asset" -C "$work/run"
 node lazurio/releasing/check-archive.mjs "$pkg" "$version"
