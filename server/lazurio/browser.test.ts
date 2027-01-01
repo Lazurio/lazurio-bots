@@ -16,7 +16,7 @@ test("the browser panel answers for a bot that lives, hides an archived one and 
     return await route(context as unknown as RouteContext) === PASS ? "left" : answer;
   };
   expect(await ask("/api/bots/ada")).toBe("left");
-  expect(await ask("/api/lazurio/bots/old/browser")).toEqual([404, { error: "bot-not-found" }]);
-  expect((await ask("/api/lazurio/bots/ada/browser"))?.[0]).toBe(200);
-  expect((await ask("/api/lazurio/bots/ada/browser", "POST"))?.[0]).toBe(405);
+  expect(await ask("/api/bots/old/lazurio-browser")).toEqual([404, { error: "no such bot" }]);
+  expect((await ask("/api/bots/ada/lazurio-browser"))?.[0]).toBe(200);
+  expect((await ask("/api/bots/ada/lazurio-browser", "POST"))?.[0]).toBe(405);
 });

@@ -337,7 +337,7 @@ export function clearSessionCookie(name: string): string {
 }
 
 /** One Skill Burger's name segment, as `shared/skill-md.ts` defines it. */
-const SKILL_BURGER_NAME = "[a-z0-9]+(?:-[a-z0-9]+)*";
+import { LAZURIO_CLIENT_ALLOW } from "../shared/lazurio/browser.ts"; const SKILL_BURGER_NAME = "[a-z0-9]+(?:-[a-z0-9]+)*";
 const SKILL_BURGER_NAME_PATH = new RegExp(`^/api/skill-burgers/${SKILL_BURGER_NAME}$`);
 const SKILL_BURGER_PATHS_PATH = new RegExp(`^/api/skill-burgers/${SKILL_BURGER_NAME}/paths$`);
 
@@ -347,7 +347,7 @@ export const CLIENT_ALLOW: ReadonlyArray<{
   path: RegExp;
   feature?: "sharedComputers" | "perBotLocalVm";
   memberOnly?: boolean;
-}> = [
+}> = [...LAZURIO_CLIENT_ALLOW,
   { methods: ["GET"], path: /^\/api\/auth\/session$/ },
   { methods: ["GET"], path: /^\/api\/notifications$/ },
   { methods: ["POST"], path: /^\/api\/notifications\/read-all$/ },

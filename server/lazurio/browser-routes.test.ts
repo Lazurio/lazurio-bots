@@ -94,10 +94,10 @@ describe("the panel's routes to a bot's strip", () => {
   it("names to a restricted member only the holders they may see, and says only that the tab is held elsewhere", async () => {
     const call = await serve();
     await shareTab();
-    expect((await call(ADMIN, "POST", "/api/lazurio/bots/public/browser/hold", { tabId: TAB })).status).toBe(200);
+    expect((await call(ADMIN, "POST", "/api/bots/public/lazurio-browser/hold", { tabId: TAB })).status).toBe(200);
     await browser!.sync();
 
-    const seen = await call(MEMBER, "GET", "/api/lazurio/bots/public/browser");
+    const seen = await call(MEMBER, "GET", "/api/bots/public/lazurio-browser");
     expect(seen.status).toBe(200);
     expect(seen.body.tabs).toHaveLength(1);
     expect(seen.body.tabs[0]).toMatchObject({ tabId: TAB, view: `${VIEW}/t/${TAB}`, agent: false, alsoHeldElsewhere: true });
@@ -108,10 +108,10 @@ describe("the panel's routes to a bot's strip", () => {
     for (const secret of ["bot-private", "Payroll", "t3-secret", "Layoffs list"]) expect(text).not.toContain(secret);
 
     // The member's own hold and release answer with the same narrowed strip.
-    const released = await call(MEMBER, "POST", "/api/lazurio/bots/public/browser/release", { tabId: TAB });
+    const released = await call(MEMBER, "POST", "/api/bots/public/lazurio-browser/release", { tabId: TAB });
     expect(released.status).toBe(200);
     expect(released.body.tabs).toEqual([]);
-    const held = await call(MEMBER, "POST", "/api/lazurio/bots/public/browser/hold", { tabId: TAB });
+    const held = await call(MEMBER, "POST", "/api/bots/public/lazurio-browser/hold", { tabId: TAB });
     expect(held.status).toBe(200);
     for (const secret of ["bot-private", "Payroll", "t3-secret", "Layoffs list"]) expect(JSON.stringify(held.body)).not.toContain(secret);
     expect(held.body.tabs[0].alsoHeldElsewhere).toBe(true);
@@ -120,9 +120,9 @@ describe("the panel's routes to a bot's strip", () => {
   it("names every holder to an admin", async () => {
     const call = await serve();
     await shareTab();
-    await call(ADMIN, "POST", "/api/lazurio/bots/public/browser/hold", { tabId: TAB });
+    await call(ADMIN, "POST", "/api/bots/public/lazurio-browser/hold", { tabId: TAB });
     await browser!.sync();
-    const seen = await call(ADMIN, "GET", "/api/lazurio/bots/public/browser");
+    const seen = await call(ADMIN, "GET", "/api/bots/public/lazurio-browser");
     expect(seen.body.tabs[0].alsoHeldElsewhere).toBe(false);
     expect(seen.body.tabs[0].alsoHeldBy.map((holder: { strip: string }) => holder.strip).sort())
       .toEqual(["bot-helper", "bot-private", "launchpad", "t3-secret"]);
@@ -133,9 +133,9 @@ describe("the panel's routes to a bot's strip", () => {
     try {
       const call = await serve();
       await shareTab();
-      await call(ADMIN, "POST", "/api/lazurio/bots/public/browser/hold", { tabId: TAB });
+      await call(ADMIN, "POST", "/api/bots/public/lazurio-browser/hold", { tabId: TAB });
       await browser!.sync();
-      const seen = await call(MEMBER, "GET", "/api/lazurio/bots/public/browser");
+      const seen = await call(MEMBER, "GET", "/api/bots/public/lazurio-browser");
       expect(seen.body.tabs[0].alsoHeldBy.map((holder: { strip: string }) => holder.strip).sort()).toEqual(["bot-helper", "bot-private", "launchpad"]);
       expect(seen.body.tabs[0].alsoHeldElsewhere).toBe(true);
       expect(JSON.stringify(seen.body)).not.toContain("Layoffs list");

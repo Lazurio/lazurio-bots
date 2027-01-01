@@ -264,7 +264,7 @@ export function botBrowserStrip(botId: string): BotBrowserStrip | undefined {
 type Api = (path: string, init?: RequestInit) => Promise<unknown>;
 
 export async function fetchBotBrowserStrip(botId: string, api: Api): Promise<BotBrowserStrip | null> {
-  const strip = parseBotBrowserStrip(await api(`/api/lazurio/bots/${encodeURIComponent(botId)}/browser`));
+  const strip = parseBotBrowserStrip(await api(`/api/bots/${encodeURIComponent(botId)}/lazurio-browser`));
   if (strip) rememberBotBrowserStrip(botId, strip);
   return strip;
 }
@@ -273,7 +273,7 @@ export async function fetchBotBrowserStrip(botId: string, api: Api): Promise<Bot
  * A hold takes the tab out of the releasing ones at once (Vrátit, a request for it, a page's new tab). */
 export async function changeBotTab(botId: string, tabId: string, action: "hold" | "release", api: Api): Promise<BotBrowserStrip | null> {
   if (action === "hold") markReleasing(botId, tabId, false);
-  const strip = parseBotBrowserStrip(await api(`/api/lazurio/bots/${encodeURIComponent(botId)}/browser/${action}`, {
+  const strip = parseBotBrowserStrip(await api(`/api/bots/${encodeURIComponent(botId)}/lazurio-browser/${action}`, {
     method: "POST",
     body: JSON.stringify({ tabId }),
   }));

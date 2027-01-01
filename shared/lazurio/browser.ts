@@ -20,7 +20,7 @@ export interface BotBrowserTab {
   alsoHeldElsewhere: boolean;
 }
 
-/** `GET /api/lazurio/bots/<bot>/browser`: the bot's strip, or none where the Environment declares no browser. */
+/** `GET /api/bots/<bot>/lazurio-browser`: the bot's strip, or none where the Environment declares no browser. */
 export type BotBrowserStrip =
   | { available: false }
   | {
@@ -35,7 +35,7 @@ export type BotBrowserStrip =
       current: string | null;
     };
 
-/** `POST /api/lazurio/bots/<bot>/browser/hold` and `/release`: `{tabId}`, answered with the strip after. */
+/** `POST /api/bots/<bot>/lazurio-browser/hold` and `/release`: `{tabId}`, answered with the strip after. */
 export interface BotBrowserTabRequest {
   tabId: string;
 }
@@ -62,7 +62,15 @@ export function lazurioAccountSite(url: string): boolean {
 const NO_PHONE_APP = "Lazurio Bots have no phone app of their own: a phone opens them in its browser, signed in as on a computer";
 /** Our addresses, for upstream's list of what its phone app is refused (companion/desktop-only-routes.ts). */
 export const LAZURIO_ROUTES: Readonly<Record<string, string>> = {
-  "/api/lazurio/bots/:/browser": NO_PHONE_APP,
-  "/api/lazurio/bots/:/browser/hold": NO_PHONE_APP,
-  "/api/lazurio/bots/:/browser/release": NO_PHONE_APP,
+  "/api/bots/:/lazurio-browser": NO_PHONE_APP,
+  "/api/bots/:/lazurio-browser/hold": NO_PHONE_APP,
+  "/api/bots/:/lazurio-browser/release": NO_PHONE_APP,
 };
+
+/** The same addresses for a signed-in member, for upstream's list of what one may ask for at all (server/request-auth.ts): an
+ * address missing there is an admin's. Which bots, and whether to change anything, upstream's gates on `/api/bots/<bot>` say.
+ * A device paired without a person's sign-in stays out: the tabs hold the Environment's sign-ins. */
+export const LAZURIO_CLIENT_ALLOW: ReadonlyArray<{ methods: readonly string[]; path: RegExp; memberOnly: true }> = [
+  { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/lazurio-browser$/, memberOnly: true },
+  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/lazurio-browser\/(?:hold|release)$/, memberOnly: true },
+];

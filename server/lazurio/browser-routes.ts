@@ -1,10 +1,11 @@
 // Lazurio overlay (DEV-6673; root decision 0191 points 34 and 41): the right panel's way to a bot's
 // tabs in the Environment browser (server/lazurio-environment-browser.ts), as T3 Code's thread tabs.
-//   GET  /api/bots/<bot>/browser          the bot's strip with each tab's view, or {available: false}
-//   POST /api/bots/<bot>/browser/hold     {tabId}: the person holds a tab (Nová karta, a link, a page's new tab,
+//   GET  /api/bots/<bot>/lazurio-browser          the bot's strip with each tab's view, or {available: false}
+//   POST /api/bots/<bot>/lazurio-browser/hold     {tabId}: the person holds a tab (Nová karta, a link, a page's new tab,
 //                                         Vrátit); the strip after
-//   POST /api/bots/<bot>/browser/release  {tabId}: the person lets go of a tab (×); the strip after
-// Errors are {error: <reason>}: 400 invalid-tab, 404 bot-not-found, 409 unavailable | too-many-tabs,
+//   POST /api/bots/<bot>/lazurio-browser/release  {tabId}: the person lets go of a tab (×); the strip after
+// Errors are {error: <reason>}: 400 invalid-tab, 404 "no such bot" (as upstream's gate answers
+// for a bot this person may not see, so neither tells of the other), 409 unavailable | too-many-tabs,
 // 503 holder-unreadable | hold-failed. A member reaches them for the bots shown to them, as every bot route
 // (server/index.ts's gate), and each tab names only the other holders that member may see (StripAudience).
 import type { BotBrowserStrip } from "../../shared/lazurio/browser.ts";
@@ -28,8 +29,11 @@ export function stripAudienceOf(viewer: Viewer, visible: Pick<VisibleSet, "bot">
   return { everything: viewer.kind === "all", bot: (id) => visible.bot(id) };
 }
 
-const ROUTE = /^\/api\/lazurio\/bots\/([\w-]+)\/browser(?:\/(hold|release))?$/u;
+/** Under the bot, so upstream's gate asks first whether this person sees the bot (404) and, for a change, whether they may chat
+ * with it (403). An address elsewhere would pass by both. `/browser` itself is upstream's own browser, which is off. */
+const ROUTE = /^\/api\/bots\/([\w-]+)\/lazurio-browser(?:\/(hold|release))?$/u;
 
+const NO_BOT = "no such bot";
 const STATUS: Record<BotTabRefusal, number> = {
   "invalid-tab": 400,
   "bot-not-found": 404,
@@ -46,7 +50,7 @@ export function createLazurioBrowserRoutes(deps: LazurioBrowserRouteDeps): Route
     const botId = m[1]!;
     const action = m[2] as "hold" | "release" | undefined;
     if (method !== (action ? "POST" : "GET")) return json(res, 405, { error: "method not allowed" });
-    if (!deps.liveBot(botId)) return json(res, 404, { error: "bot-not-found" });
+    if (!deps.liveBot(botId)) return json(res, 404, { error: NO_BOT });
     res.setHeader("cache-control", "no-store");
     const audience = deps.audience(auth);
     if (!action) {
@@ -56,6 +60,6 @@ export function createLazurioBrowserRoutes(deps: LazurioBrowserRouteDeps): Route
     const body = await readBody(req);
     const tabId = typeof body?.tabId === "string" ? body.tabId : "";
     const answer = await deps.browser[action](botId, tabId, audience);
-    return "refused" in answer ? json(res, STATUS[answer.refused], { error: answer.refused }) : json(res, 200, answer);
+    return "refused" in answer ? json(res, STATUS[answer.refused], { error: answer.refused === "bot-not-found" ? NO_BOT : answer.refused }) : json(res, 200, answer);
   };
 }
