@@ -14,7 +14,7 @@ export function lazurioBrowser(deps: {
   viewer(auth: RequestAuth): Viewer;
   visible(viewer: Viewer): Pick<VisibleSet, "bot">;
 }): RouteHandler {
-  if (!layerOn()) return () => PASS;
+  if (!layerOn()) return async () => PASS;
   const { store } = deps;
   const browser = startEnvironmentBrowser({ env: process.env, bots: () => store.bots, onChange: (listener) => store.onChange(listener),
     onNewTab: (botId, tabId) => deps.broadcast({ kind: BOT_BROWSER_TAB_EVENT, botId, tabId }) });
