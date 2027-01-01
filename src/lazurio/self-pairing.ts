@@ -27,8 +27,9 @@ export async function enterPaired(at: Location = location, ask: typeof fetch = f
   // A link that signs one person in says who comes; that is not this browser's to skip.
   if (!layerOn() || (linked && /[#&]signin=/.test(at.hash))) return;
   const session = await (ask === fetch ? readSharedSessionState() : readSessionState(ask as never)); // the page reads the same one next
-  const to = linked ? pairedDestination(at.search) : at.pathname + at.search + at.hash;
-  if (isConnected(session)) { if (linked) { go(to); await new Promise(() => {}); } return; }
+  // A link to a conversation as the older MausBot wrote it, `/c/<thread>`: people have them in messages, and upstream reads only its own.
+  const thread = /^\/c\/([^/]+)\/?$/.exec(at.pathname)?.[1], to = linked ? pairedDestination(at.search) : thread ? `/?thread=${thread}` : at.pathname + at.search + at.hash;
+  if (isConnected(session)) { if (linked || thread) { go(to); await new Promise(() => {}); } return; }
   if (session.kind !== "unauthenticated") return;
   const now = Date.now(), store = (() => { try { return sessionStorage; } catch { return undefined; } })();
   if (!store || now - Number(store.getItem(TRIED) ?? 0) < AGAIN_MS) return;
