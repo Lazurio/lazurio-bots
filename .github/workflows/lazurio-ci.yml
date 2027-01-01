@@ -55,8 +55,9 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 24, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - run: NODE_OPTIONS=--max-old-space-size=6144 pnpm exec vite build
-      - run: node --experimental-strip-types lazurio/check-off-ui.mjs dist ${{ matrix.mode }}
+      # Every text carries its key here, so the walk also lists what people meet without Czech. Advanced is not what they get.
+      - run: VITE_LAZURIO_MARKED=1 NODE_OPTIONS=--max-old-space-size=6144 pnpm exec vite build
+      - run: node --experimental-strip-types lazurio/check-off-ui.mjs dist ${{ matrix.mode }} ${{ matrix.mode != '--advanced' && '--words' || '' }}
   # Upstream's whole suite, at the same moments as above; on any branch by gh workflow run lazurio-ci.yml --ref <branch>.
   upstream-suite:
     if: github.event_name != 'pull_request' || github.event.label.name == 'release'

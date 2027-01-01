@@ -1,5 +1,5 @@
 import { byLanguage } from "./language.ts";
-import { greetingName } from "../shared/greeting-name.ts";
+import { greetingName } from "../shared/greeting-name.ts"; import { greetInCzech } from "./lazurio/czech.ts";
 
 type Greeting = (name: string, person?: string) => string;
 
@@ -83,7 +83,7 @@ const SETUP_CHOICES: { en: readonly string[] } & Record<string, readonly string[
     "Prenotazioni, acquisti e commissioni", "Dati, fogli di calcolo e report"],
 };
 
-export function setupChoices(language?: string): string[] {
+greetInCzech({ first: GREETINGS, maker: MAKER_GREETINGS, setup: SETUP_REQUEST_LINES, choices: SETUP_CHOICES }); export function setupChoices(language?: string): string[] {
   return [...byLanguage(SETUP_CHOICES, language)];
 }
 
