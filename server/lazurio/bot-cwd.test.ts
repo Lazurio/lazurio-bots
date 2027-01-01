@@ -22,7 +22,7 @@ test("the folder set for all is where a new bot starts; one it is given, or none
   expect(() => defaultBotCwd({ OMB_DEFAULT_BOT_CWD: join(folder, "missing") })).toThrow("OMB_DEFAULT_BOT_CWD");
 });
 
-test("no variable of ours goes into a bot's box: upstream's test of that cannot know ours", () => {
+test("no variable of ours goes into a bot's box; upstream's own test decides for every other", () => {
   const root = join(import.meta.dirname, "..", ".."), ours = (path: string) => /(?:^|\/)lazurio\//.test(path);
   const files = execFileSync("git", ["ls-files", "server", "shared"], { cwd: root, encoding: "utf8" }).split("\n").filter((file) => file.endsWith(".ts") && !/\.test\.|\/testing\//.test(file));
   const names = (from: string[]) => new Set(from.flatMap((file) => readFileSync(join(root, file), "utf8").match(/\bOMB_[A-Z0-9_]+\b/g) ?? []));
