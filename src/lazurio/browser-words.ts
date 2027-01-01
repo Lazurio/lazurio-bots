@@ -1,4 +1,4 @@
-import { activeLocale } from "@/lib/i18n";
+import { useActiveLocale } from "@/lib/use-active-locale";
 
 export const browserWords = (czech: boolean) => czech
   ? {
@@ -61,4 +61,4 @@ export const browserWords = (czech: boolean) => czech
     };
 
 /** The panel's words, in the two languages of the shell. */
-export const useBrowserWords = () => browserWords(activeLocale().startsWith("cs"));
+export const useBrowserWords = () => browserWords(useActiveLocale().startsWith("cs"));

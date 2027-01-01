@@ -7,6 +7,7 @@ import { ChatMarkdown } from "@/components/ChatMarkdown";
 import { Layer } from "@/components/Layer";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { activeLocale, t } from "@/lib/i18n";
+import { useActiveLocale } from "@/lib/use-active-locale";
 import { useStoreSelector } from "@/state/store-select";
 import { ARCHIVE_ADDRESS, type ArchivedConversation, type ArchiveHit } from "../../shared/lazurio/archive";
 import { layerOn } from "../../shared/lazurio/areas";
@@ -14,7 +15,7 @@ import { layerOn } from "../../shared/lazurio/areas";
 export const archiveWords = (czech: boolean) => czech
   ? { heading: "V archivu", about: "Dokončená automatická práce, která už není v živé historii.", readOnly: "Archivovaná konverzace, jen ke čtení", failed: "V archivu se teď nepodařilo hledat.", unread: "Konverzaci se nepodařilo načíst.", you: "Zadání", other: "jiná verze odpovědi", empty: "Konverzace nemá žádný text.", files: (n: number) => n === 1 ? "Je u ní jeden soubor, uložený v archivu." : `Jsou u ní soubory uložené v archivu: ${n}.` }
   : { heading: "In the archive", about: "Finished automatic work that is no longer in the live history.", readOnly: "Archived conversation, read only", failed: "The archive could not be searched right now.", unread: "The conversation could not be loaded.", you: "Task", other: "another version of the answer", empty: "The conversation has no text.", files: (n: number) => n === 1 ? "It has one file, kept in the archive." : `Files kept in the archive: ${n}.` };
-const useWords = () => archiveWords(activeLocale().startsWith("cs"));
+const useWords = () => archiveWords(useActiveLocale().startsWith("cs"));
 /** A row has little room, so there the day stands without a year of its own when it is this one. */
 const day = (at: number, short = false) => new Intl.DateTimeFormat(activeLocale(), !short ? { dateStyle: "medium" } : new Date(at).getFullYear() === new Date().getFullYear() ? { day: "numeric", month: "short" } : { dateStyle: "short" }).format(at);
 
