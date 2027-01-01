@@ -17,6 +17,13 @@ export const OWN_WORDS: Readonly<Record<string, string>> = {
   "noEngines.title": "No AI is signed in",
   "organization.managedEngine": `It runs on this Environment's own sign-in. Sign in, switch the account or sign out in ${SIGN_INS}.`,
   "organization.engineUnavailable": "It is not ready now, so bots cannot use it.",
+  // The page for pairing shows only where Lazurio could not let the browser in by itself (self-pairing.ts).
+  "pair.intro.code": "Lazurio lets this browser in by itself. This time it did not, so reload the page or open Bots from Lazurio again. With a pairing code you can go on here.",
+  "pair.noCode": "Whoever looks after this Environment can make a code:",
+  "pair.sessionEnded": "You were signed out here. Reload the page or open Bots from Lazurio again.",
+  "serverError.auth.browserNotSignedIn": "This browser is not signed in here. Reload the page or open Bots from Lazurio again.",
+  "serverError.auth.sessionExpired": "You were signed out here. Reload the page or open Bots from Lazurio again.",
+  "serverError.pair.oldCodeDevices": "That is not a code for this place. A pairing code has 12 characters, like 7KQ2-M9XD-H4TP.",
   "noEngines.intro": `Bots use the sign-ins of this Environment. Sign in to Claude or Codex in ${SIGN_INS}, then check again.`,
 };
 
