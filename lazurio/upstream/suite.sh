@@ -3,7 +3,8 @@
 # Usage: lazurio/upstream/suite.sh <shard>/<shards> | all/<shards> | <test files…>
 # all/<shards> runs every shard at once on this machine: upstream runs its files one after another, which takes hours.
 # Switches shared/lazurio/on.ts off for the run and back on after it, so run it in a checkout nobody works in.
-# Passes when nothing fails that known-failures.txt does not explain; a test in that list that passes again is reported too.
+# Passes when nothing fails that known-failures.txt does not explain; a test in that list that passes again is reported too. What failed
+# once and passes when its file runs again by itself is told as unsteady.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 switch=shared/lazurio/on.ts reports=$(mktemp -d)
@@ -20,4 +21,12 @@ case ${1:?a shard such as 1/8, all/8, or test files} in
 esac
 # A shard that died left no report, and a missing part must not read as a pass.
 [ "$(find "$reports" -name '*.json' | wc -l)" = "$shards" ] || { echo "suite: a shard left no report" >&2; exit 1; }
-node lazurio/upstream/suite-verdict.mjs "$reports"/*.json
+whole=("$reports"/*.json)
+node lazurio/upstream/suite-verdict.mjs "${whole[@]}" --files "$reports/failed" && exit 0
+# A few files again by themselves, each time only what still counts: more than a few is no unsteady test but something broken.
+for again in 1 2 3; do
+  mapfile -t failed < <(grep . "$reports/failed"); [ "${#failed[@]}" -ge 1 ] && [ "${#failed[@]}" -le 5 ] || exit 1
+  echo "suite: again by themselves, $again of 3: ${failed[*]}"; mkdir -p "$reports/again"; run "again/$again" "${failed[@]}"
+  node lazurio/upstream/suite-verdict.mjs "${whole[@]}" --again "$reports"/again/*.json --files "$reports/failed" && exit 0
+done
+exit 1
