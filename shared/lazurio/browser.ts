@@ -66,11 +66,15 @@ export function lazurioAccountSite(url: string): boolean {
 }
 
 const NO_PHONE_APP = "Lazurio Bots have no phone app of their own: a phone opens them in its browser, signed in as on a computer";
+const NO_DEVICE = "Another service of the same Environment hands work to a bot here; no person and no device calls it";
 /** Our addresses, for upstream's list of what its phone app is refused (companion/desktop-only-routes.ts). */
 export const LAZURIO_ROUTES: Readonly<Record<string, string>> = {
   "/api/bots/:/lazurio-browser": NO_PHONE_APP,
   "/api/bots/:/lazurio-browser/hold": NO_PHONE_APP,
   "/api/bots/:/lazurio-browser/release": NO_PHONE_APP,
+  "/api/lazurio/work": NO_DEVICE,
+  "/api/lazurio/work/:": NO_DEVICE,
+  "/api/lazurio/work/:/stop": NO_DEVICE,
 };
 
 /** The same addresses for a signed-in member, for upstream's list of what one may ask for at all (server/request-auth.ts): an
