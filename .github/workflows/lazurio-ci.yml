@@ -31,6 +31,8 @@ jobs:
       # The vectors run in the server's toolchain among the tests above; here in the page's, in the runner's Chrome.
       - run: node lazurio/check-contract.mjs
       - run: node --experimental-strip-types lazurio/check-off.mjs
+      # Six bots work on a server with three thousand conversations; the archive has to keep it quick.
+      - run: node --experimental-strip-types lazurio/check-long-history.mjs
       # The build needs 3.7 GB; Node allows itself 2 on this runner. The same limit as upstream's Dockerfile.
       - run: NODE_OPTIONS=--max-old-space-size=6144 pnpm exec vite build && pnpm build:server
       - run: node --experimental-strip-types lazurio/check-built.mjs

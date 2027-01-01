@@ -47,4 +47,6 @@ together ours npx vitest run src/lazurio shared/lazurio server/lazurio src/compo
 together off node lazurio/check-off.mjs
 for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
 [ "$failed" = 0 ] || { echo "take: settle what failed above and run this again" >&2; exit 1; }
+# By itself: times of a busy computer are worthless.
+step history node lazurio/check-long-history.mjs
 echo "take: $tag is merged and proven here. Upstream's own suite runs in CI (lazurio-ci.yml)."
