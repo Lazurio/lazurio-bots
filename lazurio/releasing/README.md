@@ -4,7 +4,7 @@ An Environment installs Lazurio Bots from the GitHub Releases of this repository
 
 | File | What it is |
 | --- | --- |
-| `lazurio-bots-<version>-linux-x64.tar.gz` | the server and the page, run by Node 24 or newer: `node package/cli.js serve` |
+| `lazurio-bots-<version>-linux-x64.tar.gz` | the server, the page and every package they need, run by Node 24 or newer on Linux x64: `node package/cli.js serve` |
 | `SHA256SUMS` | the archive's checksum |
 | `release-evidence.json` | the exact commit, the upstream release below it, the checksum, the size and the attestation |
 
@@ -33,7 +33,8 @@ outdated run is not repeated: start a new one. Nothing published is ever replace
 lazurio/releasing/archive.sh 0.1.227-lazurio.0 /tmp/archive
 ```
 
-It builds the same archive and starts the packed server in an empty home. `lazurio-ci.yml` does this for every pull request.
+It builds the same archive, unpacks it and tries it in an empty home (`check-archive.mjs`): each package does its work, and a bot on Claude answers.
+Nothing is installed on an Environment, so what is missing in the archive is missing there. `lazurio-ci.yml` does this for every pull request.
 
 ## Verifying a release
 
