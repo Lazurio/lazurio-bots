@@ -1,7 +1,7 @@
 // A server with a long history, while six bots work: how long it holds an answer back before the archive takes finished automatic work out
 // (server/lazurio/archive.ts), while it does, and after. Fails when it answers too slowly afterwards, when work does not end, or when a
 // person's conversation went.
-//   node --experimental-strip-types lazurio/check-long-history.mjs [--tasks 3000] [--seconds 8]
+//   node --experimental-strip-types lazurio/check-long-history.mjs [--tasks 3000] [--seconds 8] [--after 8]
 // Times of a busy computer are worthless: run it alone.
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -12,7 +12,7 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 const root = resolve(import.meta.dirname, ".."), option = (name, fallback) => { const at = process.argv.indexOf(`--${name}`); return at > 0 ? Number(process.argv[at + 1]) : fallback; };
-const TASKS = option("tasks", 3_000), SECONDS = option("seconds", 8), BOTS = 8, WORKING = 6, LIMIT = 1_000, SLOWEST_MS = 2_000, DAY = 86_400_000;
+const TASKS = option("tasks", 3_000), SECONDS = option("seconds", 8), AFTER = option("after", SECONDS), BOTS = 8, WORKING = 6, LIMIT = 1_000, SLOWEST_MS = 2_000, DAY = 86_400_000;
 const home = mkdtempSync(join(tmpdir(), "lazurio-long-")), data = join(home, "data"), now = Date.now();
 let child, base, log = "", failed = 0;
 const port = () => new Promise((done, no) => { const probe = createServer().once("error", no).listen(0, "127.0.0.1", () => { const { port: free } = probe.address(); probe.close(() => done(free)); }); });
@@ -88,7 +88,8 @@ try {
   let passed; const from = performance.now();
   told("during", await watch(async () => { passed = await ask("/api/lazurio/archive/pass", "POST"); while (passed.running) { await pause(1_000); passed = await ask("/api/lazurio/archive"); } }));
   console.log(`archived ${passed.archived} in ${Math.round((performance.now() - from) / 1_000)} s, live ${passed.live}, bots.json ${size()}`, passed.lastError ?? "", JSON.stringify(passed.kept ?? {}));
-  const after = await watch(() => pause(SECONDS * 1_000));
+  // A long one has passes of its own, as the server makes them every ten minutes.
+  const after = await watch(() => pause(AFTER * 1_000));
   told("after", after);
   working = false;
   await Promise.all(six);
