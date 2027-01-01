@@ -53,7 +53,8 @@ export const sectionOf = (at: string): Section => SECTIONS.find((name) => name =
 /** Served by the Environment on this page's own origin. The browser runs it once, however many ask. */
 const SHELL_SCRIPT = "/.lazurio/shell.js";
 export const loadShell = (): Promise<ShellModule> => import(/* @vite-ignore */ SHELL_SCRIPT);
-interface ShellModule { subscribePanel?: (listener: (ready: boolean) => void) => () => void }
+/** What of the shell's exports Bots use. An older shell has no such one, and then there is no entry. */
+interface ShellModule { subscribeBotsChat?: (listener: (origin: string | null) => void) => () => void }
 
 /** Requests wait for a person's word in Chat, which draws them from its own server; the Platform has no screen of them. */
 const APPROVALS = "/approvals";
@@ -63,8 +64,7 @@ let watching = false;
 function watchShell(): void {
   if (watching) return;
   watching = true;
-  loadShell().then((shell) => shell.subscribePanel?.(() => {
-    const { chat } = (customElements.get("lazurio-product") ?? {}) as { chat?: string | null };
+  loadShell().then((shell) => shell.subscribeBotsChat?.((chat) => {
     approvals = chat ? chat + APPROVALS : null;
     for (const tell of changed) tell();
   }), () => { watching = false; });
