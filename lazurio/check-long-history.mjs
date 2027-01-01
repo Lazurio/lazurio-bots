@@ -32,7 +32,7 @@ const check = (ok, what) => { if (!ok) failed++; console.log(`${ok ? "ok   " : "
 /** Of a hundred conversations a busy team leaves 72 reviews and other handed-over work, 25 runs of automations and 3 of people. */
 function seed(bots) {
   const file = join(data, "bots.json"), stored = JSON.parse(readFileSync(file, "utf8")), all = Array.isArray(stored) ? stored : stored.bots, people = [];
-  const messages = new DatabaseSync(join(data, "messages.db")), book = new DatabaseSync(join(data, "lazurio-archive", "archive.db"));
+  const messages = new DatabaseSync(join(data, "messages.db")), book = new DatabaseSync(join(data, "lazurio-archive.db"));
   const say = messages.prepare("INSERT INTO messages (thread_id, id, at, role, kind, text, json) VALUES (?, ?, ?, ?, ?, ?, ?)"), leaf = messages.prepare("INSERT INTO thread_state VALUES (?, ?)"), origin = book.prepare("INSERT INTO origins VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)");
   messages.exec("BEGIN"); book.exec("BEGIN");
   for (let n = 0; n < TASKS; n++) {

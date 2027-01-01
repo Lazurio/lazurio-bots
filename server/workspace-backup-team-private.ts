@@ -9,7 +9,7 @@ import { CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY } from "./cloud-sharing.ts";
 import { readRegistryFolder, type RegistryFolder, type RegistryPart } from "./registry-folder.ts";
 import { routineHome } from "./routine-home.ts";
 import { THREAD_PURGES_TABLE } from "./thread-purges.ts";
-import { entriesLost, readStarters } from "./thread-starters.ts";
+import { entriesLost, readStarters } from "./thread-starters.ts"; import { ofArchive } from "./lazurio/archive-files.ts";
 
 const MARKERS: ReadonlySet<string> = new Set([CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY]);
 const IN_CHUNK = 500;
@@ -66,7 +66,7 @@ const memberLayer = (id: string): boolean => isLayerId(id) && layerAudience(id).
  * or anything named for one of their conversations, their layers or their own bot, wherever it is kept. Every bot's Data
  * tables too: a bot has one database whatever chat a table was loaded in, and it does not record which. */
 export function omittedAsTeamPrivate(path: string, privacy: TeamPrivacy): boolean {
-  if (/^(?:people(?:\/|$)|person-inbox\.json)/.test(path)) return true;
+  if (/^(?:people(?:\/|$)|person-inbox\.json)/.test(path) || ofArchive(path)) return true;
   if (/^bots\/[^/]+\/data\.duckdb(?:\.wal)?$/.test(path)) return true;
   // A kept copy of an upload (attachment-originals.ts) is as private as the upload.
   const attachment = /^(?:attachments|attachment-originals)\/([^/]+)$/.exec(path)?.[1];

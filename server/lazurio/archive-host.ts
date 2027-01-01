@@ -13,6 +13,7 @@ import { PASS, type RouteHandler } from "../routes/table.ts";
 import type { TaskRecord } from "../store.ts";
 import { memoryHomeThread } from "../main-thread.ts";
 import { readCopy } from "./archive-copy.ts";
+import { ARCHIVE_FOLDER } from "./archive-files.ts";
 import { ARCHIVE_LIMIT, createArchive } from "./archive.ts";
 import { listenToRuns, workLeaves } from "./work-heard.ts";
 
@@ -44,7 +45,7 @@ export function lazurioArchive(deps: ArchiveHostDeps): RouteHandler {
   const { store } = deps;
   let messages: DatabaseSync | undefined;
   const archive = createArchive({
-    dirs: { archive: join(deps.dataDir, "lazurio-archive"), attachments: ATTACHMENTS_DIR, originals: KEPT_ORIGINALS_DIR, events: EVENTS_DIR, native: NATIVE_DIR, notes: (botId, threadId) => join(workspaceDir(botId), threadNotesPath(threadId)) },
+    dirs: { archive: join(deps.dataDir, ARCHIVE_FOLDER), attachments: ATTACHMENTS_DIR, originals: KEPT_ORIGINALS_DIR, events: EVENTS_DIR, native: NATIVE_DIR, notes: (botId, threadId) => join(workspaceDir(botId), threadNotesPath(threadId)) },
     db: () => messages ??= new DatabaseSync(join(deps.dataDir, "messages.db"), { readOnly: true, timeout: 5_000 }),
     bots: () => store.bots, home: (bot) => memoryHomeThread(bot.tasks ?? [], (bot as Bot).mainThreadChoice), 
     handedOn: (threadId, since) => deps.coordinator.job(threadId, since).rows, leaving: workLeaves, limit: liveLimit(deps.env ?? process.env),

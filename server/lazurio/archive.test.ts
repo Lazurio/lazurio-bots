@@ -48,6 +48,8 @@ test("finished automatic work goes, with what it handed on, and is found again b
   expect(live()).toEqual([]);
   expect(w.leaving.sort()).toEqual([root.threadId, helper.threadId, deeper.threadId].sort());
   for (const [query, threadId] of [["zlutoucky", root.threadId], ["TURTLE", root.threadId], ["posudek", root.threadId], ["helper tests", helper.threadId]] as const) expect(archive.search(query).map((hit) => hit.threadId), query).toEqual([threadId]);
+  // A request finds all that came of it.
+  expect(archive.search("acme/app#7").map((hit) => hit.threadId).sort()).toEqual([root.threadId, helper.threadId, deeper.threadId].sort());
   expect(archive.search("turtles", { botId: "bob" })).toEqual([]);
   expect(archive.search('") OR 1 --')).toEqual([]);
   expect(archive.search("kun")[0]).toMatchObject({ botName: "Ada", title: "Posudek změny", request: "review:acme/app#7@abc", snippet: expect.stringContaining("kůň") });

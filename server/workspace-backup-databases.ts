@@ -11,10 +11,10 @@ import { join } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 
 import type { DataEngine } from "./data/types.ts";
-import { userErrorThrown } from "./user-errors.ts";
+import { userErrorThrown } from "./user-errors.ts"; import { ARCHIVE_SNAPSHOT } from "./lazurio/archive-files.ts";
 
 /** Each database the server keeps in WAL mode at the data folder's top, and the name of its snapshot. */
-export const SNAPSHOT_DATABASES: Record<string, string> = { "messages.db": "messages-snapshot.db", "runtime.db": "runtime-snapshot.db", "bursts.db": "bursts-snapshot.db" };
+export const SNAPSHOT_DATABASES: Record<string, string> = { "messages.db": "messages-snapshot.db", "runtime.db": "runtime-snapshot.db", "bursts.db": "bursts-snapshot.db", ...ARCHIVE_SNAPSHOT };
 /** The pages a snapshot copies in one step: every page, as a positive Int32, which is all Node accepts. */
 export const ONE_STEP = 2_147_483_647;
 const LABELS: Record<string, string> = { "messages.db": "message", "runtime.db": "runtime", "bursts.db": "swarm", "registry.db": "thread rows" };

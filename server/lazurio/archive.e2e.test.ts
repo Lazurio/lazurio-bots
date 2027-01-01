@@ -42,7 +42,7 @@ describe.skipIf(process.platform === "win32")("the archive in the running server
     expect((await ask("POST", "/api/lazurio/archive/pass")).body).toMatchObject({ archived: 0 });
     await down();
 
-    const stored = JSON.parse(readFileSync(join(home, "data", "bots.json"), "utf8")), bots: any[] = Array.isArray(stored) ? stored : stored.bots, book = new DatabaseSync(join(home, "data", "lazurio-archive", "archive.db"));
+    const stored = JSON.parse(readFileSync(join(home, "data", "bots.json"), "utf8")), bots: any[] = Array.isArray(stored) ? stored : stored.bots, book = new DatabaseSync(join(home, "data", "lazurio-archive.db"));
     const origins = book.prepare("SELECT thread_id, request FROM origins ORDER BY request").all() as Array<{ thread_id: string; request: string }>;
     expect(origins.map(({ request }) => request)).toEqual(["review:acme/app#1@abc", "review:acme/app#2@abc"]);
     book.prepare("UPDATE origins SET ended_at = ended_at - ?").run(ago); book.close();

@@ -13,7 +13,7 @@ import {
   linkStateFile, LINK_STATE_FILES, setAsideRegistryCopy, threadRowsFile,
   type FollowedTopLevelLink,
 } from "./workspace-backup-policy.ts";
-import { LIVE_DATABASE_SIDECARS } from "./workspace-backup-databases.ts";
+import { LIVE_DATABASE_SIDECARS } from "./workspace-backup-databases.ts"; import { ARCHIVE_SIDECARS } from "./lazurio/archive-files.ts";
 
 export const MAX_WORKSPACE_BACKUP_BYTES = 50 * 1024 ** 3; // one AES-256-GCM stream (~64 GiB max per IV) encrypts a V1 archive or a single V2 chunk
 export const MAX_WORKSPACE_BACKUP_FILES = 100_000;
@@ -43,7 +43,7 @@ export const EXCLUDED = new Set([ // exported so a test can add a name that a la
   WAITS_FILE, "waits-events.json",
   "data-format.json",
   "doctor-backups", "doctor-state.json",
-  "backup-stage",
+  "backup-stage", ...ARCHIVE_SIDECARS,
 ]);
 
 export const EXCLUSION_NOTES = [

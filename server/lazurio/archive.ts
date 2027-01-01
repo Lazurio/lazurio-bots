@@ -3,11 +3,12 @@
 // an automation or of another service, and what such a run handed on. Whatever a person wrote in, pinned, filed or still waits for,
 // what goes on, and everything of unknown origin stays, also when that leaves more than the limit; then it says so.
 import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { RoutineRun } from "../routines.ts";
 import type { TaskRecord } from "../store.ts";
 import { copyTask, digestOf, type ArchiveDirs } from "./archive-copy.ts";
+import { ARCHIVE_DATABASE } from "./archive-files.ts";
 
 export const ARCHIVE_LIMIT = 1_000;
 /** So long after its end work stays live, for the service that reads its result and a person who looks at once. */
@@ -44,11 +45,11 @@ export interface ArchivedTask { threadId: string; botId: string; botName: string
 export function createArchive(deps: ArchiveDeps) {
   const now = deps.now ?? Date.now, limit = deps.limit ?? ARCHIVE_LIMIT, log = deps.log ?? ((line) => console.log(line)), pause = deps.pause ?? (() => new Promise<void>((done) => { setImmediate(done); }));
   mkdirSync(deps.dirs.archive, { recursive: true, mode: 0o700 });
-  const book = new DatabaseSync(join(deps.dirs.archive, "archive.db"), { timeout: 5_000 });
+  const book = new DatabaseSync(join(dirname(deps.dirs.archive), ARCHIVE_DATABASE), { timeout: 5_000 });
   book.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;
     CREATE TABLE IF NOT EXISTS origins (thread_id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, kind TEXT NOT NULL, run_id TEXT NOT NULL, request TEXT, routine TEXT, started_at INTEGER NOT NULL, ended_at INTEGER, shared INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS copies (thread_id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, bot_name TEXT NOT NULL, title TEXT NOT NULL, created_at INTEGER NOT NULL, archived_at INTEGER NOT NULL, path TEXT NOT NULL, digest TEXT NOT NULL, request TEXT, removed_at INTEGER);
-    CREATE VIRTUAL TABLE IF NOT EXISTS texts USING fts5(thread_id UNINDEXED, title, body, tokenize = 'unicode61 remove_diacritics 2');`);
+    CREATE VIRTUAL TABLE IF NOT EXISTS texts USING fts5(thread_id UNINDEXED, title, request, body, tokenize = 'unicode61 remove_diacritics 2');`);
   const status: ArchiveStatus = { limit, live: 0, archived: 0 };
   const originOf = (threadId: string) => book.prepare("SELECT * FROM origins WHERE thread_id = ?").get(threadId) as unknown as Origin | undefined;
   const live = () => deps.bots().reduce((sum, bot) => sum + (bot.tasks?.length ?? 0), 0);
@@ -100,9 +101,9 @@ export function createArchive(deps: ArchiveDeps) {
     const body = (copy.tables.messages ?? []).map((row) => row.text).filter((text) => typeof text === "string" && text).join("\n");
     book.exec("BEGIN IMMEDIATE");
     try {
-      book.prepare("INSERT OR REPLACE INTO copies VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)").run(task.threadId, bot.id, bot.name, task.title, task.createdAt, copy.archivedAt, path, copy.digest, root.request);
+      book.prepare("INSERT OR REPLACE INTO copies VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)").run(task.threadId, bot.id, bot.name, task.title, task.createdAt, copy.archivedAt, relative(deps.dirs.archive, path), copy.digest, root.request);
       book.prepare("DELETE FROM texts WHERE thread_id = ?").run(task.threadId);
-      book.prepare("INSERT INTO texts VALUES (?, ?, ?)").run(task.threadId, task.title, body);
+      book.prepare("INSERT INTO texts VALUES (?, ?, ?, ?)").run(task.threadId, task.title, root.request ?? "", body);
       book.exec("COMMIT");
     } catch (error) { book.exec("ROLLBACK"); throw error; }
   };
@@ -168,15 +169,19 @@ export function createArchive(deps: ArchiveDeps) {
       return { ...done };
     }).finally(() => { running = null; }),
     status: (): ArchiveStatus => ({ ...status, ...(running ? { running: true as const } : {}), live: live(), archived: Number((book.prepare("SELECT count(*) AS n FROM copies WHERE removed_at IS NOT NULL").get() as { n: number }).n) }),
-    /** By its words, in any of its branches, in its title or in the request it came from. */
+    /** By its words, in any of its branches or its title, or by the request it came from, which finds all that came of it. */
     search(query: string, options: { botId?: string; limit?: number } = {}): ArchivedTask[] {
       const words = query.match(/[\p{L}\p{N}]+/gu)?.slice(0, 20) ?? [];
       if (!words.length) return [];
-      const rows = book.prepare(`SELECT c.*, snippet(texts, 2, '', '', '…', 24) AS snippet FROM texts JOIN copies c ON c.thread_id = texts.thread_id WHERE texts MATCH ? AND c.removed_at IS NOT NULL ${options.botId ? "AND c.bot_id = ?" : ""} ORDER BY rank LIMIT ?`)
+      const rows = book.prepare(`SELECT c.*, snippet(texts, 3, '', '', '…', 24) AS snippet FROM texts JOIN copies c ON c.thread_id = texts.thread_id WHERE texts MATCH ? AND c.removed_at IS NOT NULL ${options.botId ? "AND c.bot_id = ?" : ""} ORDER BY rank LIMIT ?`)
         .all(words.map((word) => `"${word}"*`).join(" "), ...(options.botId ? [options.botId] : []), Math.min(100, options.limit ?? 20)) as unknown as Array<{ thread_id: string; bot_id: string; bot_name: string; title: string; created_at: number; archived_at: number; path: string; request: string | null; snippet: string }>;
-      return rows.map((row) => ({ threadId: row.thread_id, botId: row.bot_id, botName: row.bot_name, title: row.title, createdAt: row.created_at, archivedAt: row.archived_at, path: row.path, ...(row.request ? { request: row.request } : {}), snippet: row.snippet }));
+      return rows.map((row) => ({ threadId: row.thread_id, botId: row.bot_id, botName: row.bot_name, title: row.title, createdAt: row.created_at, archivedAt: row.archived_at, path: join(deps.dirs.archive, row.path), ...(row.request ? { request: row.request } : {}), snippet: row.snippet }));
     },
-    pathOf: (threadId: string): string | undefined => (book.prepare("SELECT path FROM copies WHERE thread_id = ? AND removed_at IS NOT NULL").get(threadId) as { path: string } | undefined)?.path,
+    /** Where its copy lies; the record holds the way from the archive, so the data folder may move. */
+    pathOf(threadId: string): string | undefined {
+      const row = book.prepare("SELECT path FROM copies WHERE thread_id = ? AND removed_at IS NOT NULL").get(threadId) as { path: string } | undefined;
+      return row && join(deps.dirs.archive, row.path);
+    },
     close: () => book.close(),
   };
 }
