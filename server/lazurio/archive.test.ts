@@ -43,7 +43,7 @@ function world(limit = 0, root = mkdtempSync(join(tmpdir(), "lazurio-archive-"))
 
 test("finished automatic work goes, with what it handed on, and is found again by its words", async () => {
   const { archive, w, ada, bob, ran, add, say, live } = world();
-  const root = ran(ada, { webhookId: "h", deliveryId: "review:acme/app#7@abc" }, { title: "Posudek změny" }, "Žluťoučký kůň prošel.");
+  const root = ran(ada, { webhookId: "h", deliveryId: "review:acme/app#7@abc" }, { title: "Posudek změny", activity: "idle" }, "Žluťoučký kůň prošel.");
   const helper = add(bob, { openedBy: { kind: "work", botId: "ada", name: "Ada", threadId: root.threadId } as never }, "Helper read the tests"), deeper = add(ada, { openedBy: { kind: "work", botId: "bob", name: "Bob", threadId: helper.threadId } as never });
   say(root.threadId, "An abandoned branch about turtles");
   expect(await archive.pass()).toMatchObject({ live: 0, archived: 3 });
@@ -79,7 +79,7 @@ test("what a person has a part in, what goes on and what nobody knows the start 
   archive.heard({ id: "another", botId: "ada", threadId: again.threadId, status: "running" } as RoutineRun);
   kept.push(["something waits there", armed], ["the bot's main conversation", main], ["not finished", working], ["goes on from run to run", again]);
   for (const [why, task] of kept) expect([task.title, archive.stays("ada", task.threadId)]).toEqual([task.title, why]);
-  expect(await archive.pass()).toMatchObject({ live: kept.length, over: kept.length, archived: 0 });
+  expect(await archive.pass()).toMatchObject({ live: kept.length, over: kept.length, archived: 0, kept: { "unknown origin": 3, "not finished": 2, "goes on from run to run": 2 } });
   await archive.pass();
   expect(w.told).toEqual([expect.stringContaining(`${kept.length} more than the limit`)]);
   expect(it.w.removals).toEqual([]);

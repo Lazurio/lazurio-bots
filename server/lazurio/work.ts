@@ -9,6 +9,7 @@ import type { JsonValue } from "../schema.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
 import type { WebhookEvent, WebhookReceiveResult, WebhookTrigger } from "../webhooks.ts";
 import { ROUTINE_TURN_GONE } from "../routine-occurrences.ts";
+import { keepWhatLeaves, listenToRuns } from "./work-heard.ts";
 import { keptRun, openRecord, type Entry, type Source } from "./work-record.ts";
 
 export const WORK_CONTRACT = 1;
@@ -100,17 +101,6 @@ export function causeOf(run: Pick<RoutineRun, "status" | "retried" | "error" | "
 const refuse = (status: number, code: string, error: string): never => { throw Object.assign(new Error(error), { status, code }); };
 const text = (value: unknown, name: string, max: number): string => typeof value === "string" && value.trim() && value.length <= max ? value : refuse(400, "invalid", `${name} must be a text of 1 to ${max} characters`);
 
-/** Runs as they change, from the routine manager's own events (server/index.ts): the last state of a run is heard even when the run is
- * dropped in the same moment. What changes before the addresses are built waits for them. */
-let heard: ((run: RoutineRun) => void) | null = null;
-const early: RoutineRun[] = [];
-export function workHeard(frame: Record<string, unknown>): void {
-  if (frame.kind !== "routine.run" || !layerOn()) return;
-  const run = frame.run as RoutineRun;
-  if (heard) heard(run);
-  else if (run.webhookId) early.push(run);
-}
-
 const PLAIN = { eventTypes: [], payloadFilter: null, groupId: null, delivery: "run", runOn: "maus", sameConversation: false } as const;
 /** Every event of this webhook becomes one run of the bot the service named, with the words it gave. */
 const fits = (hook: WebhookTrigger, source: Source): boolean => hook.botId === source.botId && hook.prompt === source.prompt && hook.maxPendingRuns === source.maxPendingRuns &&
@@ -140,8 +130,7 @@ export function createWork(deps: WorkDeps) {
   };
 
   const hear = (run: RoutineRun) => { const entry = record.ofRun(run.id); if (entry) record.note({ ...entry, run: keptRun(run) }); };
-  for (const run of early.splice(0)) hear(run);
-  heard = hear;
+  listenToRuns("work", hear);
   // What changed while nobody listened. An unfinished run that is gone was dropped after an end nobody heard.
   for (const entry of record.all()) {
     if (ENDED.has(entry.run.status)) continue;
@@ -179,6 +168,10 @@ export function createWork(deps: WorkDeps) {
     if (!engine || engine.unverified || engine.state !== "available") return undefined;
     return engine.authenticated === false ? "signed-out" : "ready";
   };
+
+  keepWhatLeaves((threadId) => {
+    for (const entry of record.all()) if (entry.run.threadId === threadId) record.keep({ ...settled(entry), run: keptRun({ ...entry.run, output: deps.lastMessage(threadId, entry.botId) ?? entry.run.output } as RoutineRun) });
+  });
 
   return {
     health: () => ({ contract: WORK_CONTRACT, startedAt }),

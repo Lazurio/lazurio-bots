@@ -37,7 +37,7 @@ export interface ArchiveDeps {
   pause?: () => Promise<void>;
 }
 type Origin = { thread_id: string; bot_id: string; kind: string; run_id: string; request: string | null; routine: string | null; started_at: number; ended_at: number | null; shared: number };
-export interface ArchiveStatus { limit: number; live: number; archived: number; lastPassAt?: number; /** More is live than the limit and nothing more of it may go. */ over?: number; lastError?: string }
+export interface ArchiveStatus { limit: number; live: number; archived: number; lastPassAt?: number; /** More is live than the limit and nothing more of it may go. */ over?: number; /** Why what stays has to, as the last pass that looked for more found it. */ kept?: Record<string, number>; lastError?: string }
 export interface ArchivedTask { threadId: string; botId: string; botName: string; title: string; archivedAt: number; createdAt: number; path: string; request?: string; snippet?: string }
 
 export function createArchive(deps: ArchiveDeps) {
@@ -79,17 +79,17 @@ export function createArchive(deps: ArchiveDeps) {
     return undefined;
   };
 
-  /** Why it has to stay live; undefined when it may go. */
-  const stays = (bot: Bot, task: TaskRecord): string | undefined => {
+  /** Why it has to stay live; undefined when it may go. `closing`: its rest was judged before, and closing it was a change too. */
+  const stays = (bot: Bot, task: TaskRecord, closing = false): string | undefined => {
     const root = rootOf(task);
     if (!root) return "unknown origin";
     if (root.shared) return "goes on from run to run";
     if (root.ended_at === null || deps.handedOn(root.thread_id, root.started_at).some((row) => !OVER.has(row.status))) return "not finished";
     if (task.askedAt !== undefined || task.botApi !== undefined) return "somebody wrote there";
     if (task.pinned || task.projectId !== undefined || task.snoozedUntil !== undefined) return "a person keeps it";
-    if (task.activity !== undefined || task.setupRequest !== undefined || (task.unread && !task.routineRunId) || deps.waits(task.threadId)) return "something waits there";
+    if ((task.activity !== undefined && task.activity !== "idle") || task.setupRequest !== undefined || (task.unread && !task.routineRunId) || deps.waits(task.threadId)) return "something waits there";
     if (deps.home(bot) === task.threadId) return "the bot's main conversation";
-    if (Math.max(root.ended_at, task.updatedAt ?? task.createdAt) > now() - ARCHIVE_QUIET_MS) return "ended a moment ago";
+    if (!closing && Math.max(root.ended_at, task.updatedAt ?? task.createdAt) > now() - ARCHIVE_QUIET_MS) return "ended a moment ago";
     return undefined;
   };
 
@@ -129,11 +129,12 @@ export function createArchive(deps: ArchiveDeps) {
   const pass = async (): Promise<ArchiveStatus> => {
     settle();
     // The longest untouched first, and no more of them than it takes: each is asked what it still waits for.
-    const want = Math.max(0, live() - limit), ready: Array<{ bot: Bot; task: TaskRecord }> = [];
+    const want = Math.max(0, live() - limit), ready: Array<{ bot: Bot; task: TaskRecord }> = [], kept: Record<string, number> = {};
     const oldest = want ? deps.bots().flatMap((bot) => (bot.tasks ?? []).map((task) => ({ bot, task }))).sort((a, b) => (a.task.updatedAt ?? a.task.createdAt) - (b.task.updatedAt ?? b.task.createdAt)) : [];
     for (let at = 0; at < oldest.length && ready.length < want; at++) {
       if (at % BATCH === BATCH - 1) await pause();
-      if (stays(oldest[at]!.bot, oldest[at]!.task) === undefined) ready.push(oldest[at]!);
+      const why = stays(oldest[at]!.bot, oldest[at]!.task);
+      if (why === undefined) ready.push(oldest[at]!); else kept[why] = (kept[why] ?? 0) + 1;
     }
     for (let from = 0; from < ready.length; from += BATCH) {
       const batches = new Map<string, string[]>();
@@ -146,14 +147,14 @@ export function createArchive(deps: ArchiveDeps) {
       for (const [botId, threadIds] of batches) {
         const bot = deps.bots().find((one) => one.id === botId)!;
         // Judged once more with nothing in between: what changed since its copy stays.
-        const same = threadIds.filter((threadId) => { const task = taskAt(botId, threadId), copy = copyOf(threadId); return task && copy && stays(bot, { ...task, updatedAt: undefined }) === undefined && digestOf(deps.db(), threadId, task) === copy.digest; });
+        const same = threadIds.filter((threadId) => { const task = taskAt(botId, threadId), copy = copyOf(threadId); return task && copy && stays(bot, task, true) === undefined && digestOf(deps.db(), threadId, task) === copy.digest; });
         for (const threadId of same) deps.leaving?.(threadId);
         if (same.length) await deps.remove(botId, same);
         for (const threadId of threadIds) { const copy = copyOf(threadId); if (!copy) continue; if (taskAt(botId, threadId)) back(copy); else { gone(threadId); status.archived++; } }
       }
     }
     status.live = live();
-    if (status.live > limit) status.over = status.live - limit; else delete status.over;
+    if (status.live > limit) Object.assign(status, { over: status.live - limit, kept }); else { delete status.over; delete status.kept; }
     return status;
   };
 

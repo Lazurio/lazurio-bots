@@ -72,6 +72,8 @@ export const LAZURIO_ROUTES: Readonly<Record<string, string>> = {
   "/api/bots/:/lazurio-browser": NO_PHONE_APP,
   "/api/bots/:/lazurio-browser/hold": NO_PHONE_APP,
   "/api/bots/:/lazurio-browser/release": NO_PHONE_APP,
+  "/api/lazurio/archive": NO_DEVICE,
+  "/api/lazurio/archive/:": NO_DEVICE,
   "/api/lazurio/work": NO_DEVICE,
   "/api/lazurio/work/:": NO_DEVICE,
   "/api/lazurio/work/:/stop": NO_DEVICE,
