@@ -9,6 +9,8 @@ import { withoutPageCheck } from "./page-check.ts";
 // Upstream reads switches and announcements from its repository and applies them to running servers, how conversations are
 // stored among them. What runs here changes only with a release we took. Its own variable turns the reading off.
 if (layerOn()) process.env.OMB_DISABLE_ANNOUNCEMENTS ??= "1";
+// Upstream tests an AI by messages nobody asked for. An Environment's sign-ins are its people's plans, so nothing is sent on its own.
+if (layerOn()) process.env.OMB_AI_CHECKS ??= "0";
 /** What the main bot says first, unless an operator gave a file of their own. Part of the code, so a built server has it too. */
 export const lazurioWelcome = (env: NodeJS.ProcessEnv): string | undefined => layerOn() && !env.OMB_WELCOME_FILE ? JSON.stringify(welcome) : undefined;
 

@@ -26,7 +26,7 @@ import { startDesktopLaunchMarks } from "./lib/launch-marks";
 import { serverFetch } from "./lib/relay-server";
 import { startFirstSnapshot } from "./state/first-snapshot";
 import { startStaleChunkGuard } from "./lib/stale-chunk";
-import "./styles.css"; import "./lazurio/off-controls";
+import "./styles.css"; import "./lazurio/off-controls"; import { enterPaired } from "./lazurio/self-pairing";
 
 // Before first paint; settleInterfaceMode must run before applySkin writes omb-skin.
 settleInterfaceMode();
@@ -60,7 +60,7 @@ const framed = (page: React.ReactNode): React.ReactNode => <PageFrame>{page}</Pa
 
 async function chooseRoot(): Promise<React.ReactNode> {
   const home = window.ogb?.home;
-  await pageLanguage;
+  await pageLanguage; await enterPaired();
   if (location.pathname === "/home" && home) return framed(<HomeScreen bridge={home} manage={window.ogb?.cloudPlan?.manage} />);
   if (location.pathname === "/pair") {
     const signIn = takeBrowserSignInFromLocation();
