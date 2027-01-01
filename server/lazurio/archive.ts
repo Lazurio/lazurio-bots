@@ -49,6 +49,7 @@ export function createArchive(deps: ArchiveDeps) {
   book.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;
     CREATE TABLE IF NOT EXISTS origins (thread_id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, kind TEXT NOT NULL, run_id TEXT NOT NULL, request TEXT, routine TEXT, started_at INTEGER NOT NULL, ended_at INTEGER, shared INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS copies (thread_id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, bot_name TEXT NOT NULL, title TEXT NOT NULL, created_at INTEGER NOT NULL, archived_at INTEGER NOT NULL, path TEXT NOT NULL, digest TEXT NOT NULL, request TEXT, removed_at INTEGER);
+    CREATE TABLE IF NOT EXISTS uploads (name TEXT NOT NULL, thread_id TEXT NOT NULL, PRIMARY KEY (name, thread_id)) WITHOUT ROWID;
     CREATE VIRTUAL TABLE IF NOT EXISTS texts USING fts5(thread_id UNINDEXED, title, request, body, tokenize = 'unicode61 remove_diacritics 2');`);
   const status: ArchiveStatus = { limit, live: 0, archived: 0 };
   const originOf = (threadId: string) => book.prepare("SELECT * FROM origins WHERE thread_id = ?").get(threadId) as unknown as Origin | undefined;
@@ -102,6 +103,7 @@ export function createArchive(deps: ArchiveDeps) {
     book.exec("BEGIN IMMEDIATE");
     try {
       book.prepare("INSERT OR REPLACE INTO copies VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)").run(task.threadId, bot.id, bot.name, task.title, task.createdAt, copy.archivedAt, relative(deps.dirs.archive, path), copy.digest, root.request);
+      for (const { kind, name } of copy.files) if (kind === "attachment") book.prepare("INSERT OR IGNORE INTO uploads VALUES (?, ?)").run(name, task.threadId);
       book.prepare("DELETE FROM texts WHERE thread_id = ?").run(task.threadId);
       book.prepare("INSERT INTO texts VALUES (?, ?, ?, ?)").run(task.threadId, task.title, root.request ?? "", body);
       book.exec("COMMIT");
@@ -112,7 +114,7 @@ export function createArchive(deps: ArchiveDeps) {
   const gone = (threadId: string) => { book.prepare("UPDATE copies SET removed_at = ? WHERE thread_id = ?").run(now(), threadId); };
   const back = (copy: Copy) => {
     book.prepare("DELETE FROM copies WHERE thread_id = ? AND removed_at IS NULL").run(copy.thread_id);
-    book.prepare("DELETE FROM texts WHERE thread_id = ?").run(copy.thread_id);
+    for (const table of ["texts", "uploads"]) book.prepare(`DELETE FROM ${table} WHERE thread_id = ?`).run(copy.thread_id);
   };
 
   /** What a stop in the middle left: a copy whose conversation is gone counts, and one of a live conversation does not. */
