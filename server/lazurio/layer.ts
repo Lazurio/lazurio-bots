@@ -1,5 +1,5 @@
 // The seams: each function is called from exactly one line of an upstream file (lazurio/upstream/seams.txt).
-import { fileURLToPath } from "node:url";
+import welcome from "./welcome.json" with { type: "json" };
 import type { AppConfig } from "../config.ts";
 import type { ManagedPolicy } from "../managed-policy.ts";
 import { PASS, type RouteHandler } from "../routes/pass.ts";
@@ -9,8 +9,8 @@ import { withoutPageCheck } from "./page-check.ts";
 // Upstream reads switches and announcements from its repository and applies them to running servers, how conversations are
 // stored among them. What runs here changes only with a release we took. Its own variable turns the reading off.
 if (layerOn()) process.env.OMB_DISABLE_ANNOUNCEMENTS ??= "1";
-// What the main bot says first. Upstream reads an operator's own words from this file.
-if (layerOn()) process.env.OMB_WELCOME_FILE ??= fileURLToPath(new URL("./welcome.json", import.meta.url));
+/** What the main bot says first, unless an operator gave a file of their own. Part of the code, so a built server has it too. */
+export const lazurioWelcome = (env: NodeJS.ProcessEnv): string | undefined => layerOn() && !env.OMB_WELCOME_FILE ? JSON.stringify(welcome) : undefined;
 
 /** Upstream's policy for a managed installation, held from the start: no computers or apps of its own. */
 export function lazurioPolicy(): ManagedPolicy | null {

@@ -33,6 +33,7 @@ jobs:
       - run: node --experimental-strip-types lazurio/check-off.mjs
       # The build needs 3.7 GB; Node allows itself 2 on this runner. The same limit as upstream's Dockerfile.
       - run: NODE_OPTIONS=--max-old-space-size=6144 pnpm exec vite build && pnpm build:server
+      - run: node --experimental-strip-types lazurio/check-built.mjs
       # The runner has Chrome. Clicks through the interface just built, as deep as a page of Settings.
       - run: node --experimental-strip-types lazurio/check-off-ui.mjs dist --quick
   # Once per taken release, on its final head, with upstream's suite below. All the way down takes half an hour each here.
