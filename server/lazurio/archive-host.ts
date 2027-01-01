@@ -2,6 +2,7 @@
 // with the function upstream itself removes with, after the same questions its address asks.
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { ARCHIVE_ADDRESS } from "../../shared/lazurio/archive.ts";
 import { layerOn } from "../../shared/lazurio/areas.ts";
 import { KEPT_ORIGINALS_DIR } from "../attachment-originals.ts";
 import { ATTACHMENTS_DIR } from "../attachments.ts";
@@ -18,7 +19,7 @@ import { archiveReadBy, readable } from "./archive-recall.ts";
 import { ARCHIVE_LIMIT, createArchive } from "./archive.ts";
 import { listenToRuns, workLeaves } from "./work-heard.ts";
 
-const BASE = "/api/lazurio/archive", ONE = /^\/api\/lazurio\/archive\/([\w-]{1,80})(\/messages)?$/u, EVERY_MS = 10 * 60_000, FIRST_MS = 5 * 60_000, ANSWER_MS = 20_000;
+const BASE = ARCHIVE_ADDRESS, ONE = /^\/api\/lazurio\/archive\/([\w-]{1,80})(\/messages)?$/u, EVERY_MS = 10 * 60_000, FIRST_MS = 5 * 60_000, ANSWER_MS = 20_000;
 
 type Bot = { id: string; name: string; tasks?: TaskRecord[]; mainThreadChoice?: string };
 export interface ArchiveHostDeps {
