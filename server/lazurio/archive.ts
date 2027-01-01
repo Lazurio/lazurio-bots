@@ -1,6 +1,7 @@
 // Keeps the live history short (LZD-0104, B9): past the limit, conversations of finished automatic work go into the archive
-// (archive-copy.ts) and then out of the live history by upstream's own removal. Only work whose start was seen here goes: a run of
-// an automation or of another service, and what such a run handed on. Whatever a person wrote in, pinned, filed or still waits for,
+// (archive-copy.ts) and then out of the live history by upstream's own removal. Only work whose start was written down goes: a run of
+// an automation or of another service, seen here or named by upstream before this archive was there (`adopt`), and what such a run
+// handed on. Whatever a person wrote in, pinned, filed or still waits for,
 // what goes on, and everything of unknown origin stays, also when that leaves more than the limit; then it says so.
 import { mkdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -34,6 +35,8 @@ export interface ArchiveDeps {
   remove: (botId: string, threadIds: string[]) => void;
   /** Right before a conversation goes: what others still read out of it is kept by them. */
   leaving?: (threadId: string) => void;
+  /** The runs upstream still knows, for the history from before this archive. */
+  runs?: () => readonly RoutineRun[];
   limit?: number; now?: () => number; log?: (line: string) => void;
   /** Lets the server answer between two conversations. */
   pause?: () => Promise<void>;
@@ -65,6 +68,25 @@ export function createArchive(deps: ArchiveDeps) {
     } else if (known.run_id !== run.id) {
       if (!known.shared) book.prepare("UPDATE origins SET shared = 1 WHERE thread_id = ?").run(run.threadId); // it goes on from run to run
     } else if (known.ended_at !== ended) book.prepare("UPDATE origins SET ended_at = ? WHERE thread_id = ?").run(ended, run.threadId);
+  };
+
+  /** Once, on the history an older version left. Upstream names the run on a conversation an automation opened, and takes the name
+   * away when a person writes there. It forgets only runs that are over, so a run it no longer knows has ended. */
+  const adopt = (): void => {
+    if ((book.prepare("PRAGMA user_version").get() as { user_version: number }).user_version) return;
+    const runs = new Map((deps.runs?.() ?? []).map((run) => [run.id, run])), perThread = new Map<string, number>();
+    for (const run of runs.values()) if (run.threadId) perThread.set(run.threadId, (perThread.get(run.threadId) ?? 0) + 1);
+    book.exec("BEGIN IMMEDIATE");
+    try {
+      for (const bot of deps.bots()) for (const task of bot.tasks ?? []) {
+        if (!task.routineRunId || originOf(task.threadId)) continue;
+        const run = runs.get(task.routineRunId);
+        if (run && (run.threadId !== task.threadId || run.groupId)) continue;
+        heard(run ?? { id: task.routineRunId, botId: bot.id, threadId: task.threadId, status: "completed", startedAt: task.createdAt, finishedAt: task.updatedAt ?? task.createdAt } as RoutineRun);
+        if ((perThread.get(task.threadId) ?? 0) > 1) book.prepare("UPDATE origins SET shared = 1 WHERE thread_id = ?").run(task.threadId);
+      }
+      book.exec("PRAGMA user_version = 1; COMMIT");
+    } catch (error) { book.exec("ROLLBACK"); throw error; }
   };
 
   /** The run this conversation comes from: its own, or that of whoever handed it on. */
@@ -125,7 +147,7 @@ export function createArchive(deps: ArchiveDeps) {
   };
 
   const pass = async (): Promise<ArchiveStatus> => {
-    settle();
+    settle(); adopt();
     // The longest untouched first, and no more of them than it takes: each is asked what it still waits for.
     const want = Math.max(0, live() - limit), ready: Array<{ bot: Bot; task: TaskRecord }> = [], kept: Record<string, number> = {};
     const oldest = want ? deps.bots().flatMap((bot) => (bot.tasks ?? []).map((task) => ({ bot, task }))).sort((a, b) => (a.task.updatedAt ?? a.task.createdAt) - (b.task.updatedAt ?? b.task.createdAt)) : [];

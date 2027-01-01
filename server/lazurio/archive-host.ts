@@ -11,6 +11,7 @@ import { threadNotesPath } from "../memory-store.ts";
 import { chatFollowups } from "../message-db.ts";
 import { workspaceDir } from "../workspace.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
+import type { RoutineRun } from "../routines.ts";
 import type { TaskRecord } from "../store.ts";
 import { memoryHomeThread } from "../main-thread.ts";
 import { readCopy } from "./archive-copy.ts";
@@ -31,6 +32,8 @@ export interface ArchiveHostDeps {
   coordinator: { job(threadId: string, since: number): { rows: ReadonlyArray<{ status: string }> } };
   /** The waits that are armed. */
   waits: () => ReadonlyArray<{ threadId: string }>;
+  /** The runs upstream knows of. */
+  runs?: () => readonly RoutineRun[];
   /** Refuses while a backup or a restore owns the data. */
   claim: () => () => void;
   env?: NodeJS.ProcessEnv;
@@ -52,7 +55,7 @@ export function lazurioArchive(deps: ArchiveHostDeps): RouteHandler {
     bots: () => store.bots, home: (bot) => memoryHomeThread(bot.tasks ?? [], (bot as Bot).mainThreadChoice), 
     handedOn: (threadId, since) => deps.coordinator.job(threadId, since).rows, leaving: workLeaves, limit: liveLimit(deps.env ?? process.env),
     waits: (threadId) => deps.waits().some((wait) => wait.threadId === threadId) || chatFollowups().some((line) => line.threadId === threadId && line.status !== "cancelled"),
-    busy: deps.busy, remove: (botId, threadIds) => { deps.deleteTasks(botId, threadIds); },
+    runs: deps.runs, busy: deps.busy, remove: (botId, threadIds) => { deps.deleteTasks(botId, threadIds); },
   });
   archiveReadBy(archive);
   // What it cannot write must not stop the run.

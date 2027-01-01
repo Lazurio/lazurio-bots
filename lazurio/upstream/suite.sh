@@ -26,7 +26,9 @@ node lazurio/upstream/suite-verdict.mjs "${whole[@]}" --files "$reports/failed" 
 # A few files again by themselves, each time only what still counts: more than a few is no unsteady test but something broken.
 for again in 1 2 3; do
   mapfile -t failed < <(grep . "$reports/failed"); [ "${#failed[@]}" -ge 1 ] && [ "${#failed[@]}" -le 5 ] || exit 1
-  echo "suite: again by themselves, $again of 3: ${failed[*]}"; mkdir -p "$reports/again"; run "again/$again" "${failed[@]}"
+  echo "suite: again by themselves, $again of 3: ${failed[*]}"; mkdir -p "$reports/again"
+  # Each in a run of its own, one after another: what one of them leaves must not help or harm the next.
+  for n in "${!failed[@]}"; do run "again/$again-$n" "${failed[$n]}"; done
   node lazurio/upstream/suite-verdict.mjs "${whole[@]}" --again "$reports"/again/*.json --files "$reports/failed" && exit 0
 done
 exit 1
