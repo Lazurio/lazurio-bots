@@ -40,6 +40,13 @@ try {
     answers[`${method} ${route}`] = `${res.status}${body.code ? ` ${body.code}` : ""}`;
     expect(body.code === "lazurio_off" || res.status === 410, `${area.id}: ${method} ${route} answered ${res.status}`);
   }
+  // The Platform's screens let this origin place them (src/lazurio/LazurioScreens.tsx), so nothing a bot wrote may become a page of it.
+  const page = await fetch(`${base}/api/page-files/${"a".repeat(43)}/index.html`);
+  expect(/(^|;)\s*sandbox(?![^;]*allow-same-origin)/.test(page.headers.get("content-security-policy") ?? ""), "a bot's page is served without a sandbox");
+  for (const type of ["text/html", "image/svg+xml", "application/xhtml+xml"]) {
+    const kept = await fetch(`${base}/api/attachments?name=page`, { method: "POST", headers: { "content-type": type, origin: base }, body: '<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>' });
+    expect(kept.status >= 400, `a file of ${type} is kept as an attachment, which is shown on this origin`);
+  }
   const catalog = await import("../server/drivers/agents-catalog.ts");
   if (!without) {
     // Every profile switch on, so a tool cannot hide behind a key that is not set here.
