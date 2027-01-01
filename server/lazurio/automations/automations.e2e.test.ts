@@ -51,8 +51,15 @@ test.skipIf(process.platform === "win32")("an agent makes, changes, reads and ta
   const all = (await (await fetch(`http://127.0.0.1:${port}/api/bots`)).json() as { bots: { name: string; section?: string; chiefOfStaff?: boolean; cwd?: string; soul: string }[] }).bots.filter((bot) => names.includes(bot.name)).sort((a, b) => a.name.localeCompare(b.name));
   expect(all.map((bot) => [bot.section, Boolean(bot.chiefOfStaff), bot.cwd])).toEqual(names.map((name) => ["Steward", name === "Henry", home]));
   expect(all[0]!.soul).toContain("result line");
+  // Somebody rewrites every one of them: it is the same team still, and the same work would come to both.
+  for (const name of names) await json("bot", "update", name, "--prompt", `${name} works our way.`);
   const again = await cli("bot", "create", "--template", "HenryBot");
-  expect([again.code, again.out]).toEqual([2, expect.stringContaining("here already, with Henry")]);
+  expect([again.code, again.out]).toEqual([6, expect.stringContaining("here already, with Henry")]);
+  // Two who ask at once get one team between them.
+  for (const name of [...names].reverse()) await json("bots", "delete", name, "--yes", "--port", String(port));
+  const both = await Promise.all([1, 2].map(() => fetch(`http://127.0.0.1:${port}/api/lazurio/teams`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ template: "HenryBot" }) }).then((res) => res.status)));
+  expect(both.sort()).toEqual([201, 409]);
+  expect((await json("bots", "list")).bots.filter((bot: { name: string }) => bot.name.startsWith("Steward")).length).toBe(3);
 
   await json("routine", "delete", "Morning");
   await json("webhook", "delete", "Deploys");

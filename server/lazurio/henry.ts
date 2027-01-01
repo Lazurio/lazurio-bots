@@ -10,7 +10,7 @@ import henry from "./templates/henry-bot.openmaus.json" with { type: "json" };
 import releases from "./templates/henry-bot.releases.json" with { type: "json" };
 
 type Part = "brief" | "leader" | "worker";
-type Bot = { id: string; soul?: string; hidden?: boolean; movedTo?: unknown };
+type Bot = { id: string; soul?: string; chiefOfStaff?: boolean; movedTo?: unknown; installedPackage?: { id?: string } };
 export interface HenryDeps {
   store: { readonly bots: readonly Bot[]; patchBotProfile(id: string, patch: { soul: string }): unknown };
   teams: { names(): readonly string[]; brief(team: string): string | undefined; write(team: string, text: string): unknown };
@@ -30,10 +30,13 @@ function split(text: string): { ours: string; local: string } {
 }
 /** Whether these words are the template's of any release, whatever an Environment added below them. */
 const fromHenry = (text: string | undefined, part: Part) => Boolean(text) && given[part].has(wordsOf(split(text!).ours));
-/** A bot of a team from this template, the one that leads it if its words are still ours. */
+/** Whether a bot is of a team from this template, whatever somebody made of its words: the import leaves the package's id in its record,
+ * the older MausBot's import did too. One without it is known by its words. */
+const ofHenry = (bot: Bot) => /^(?:henry-bot$|lazurio-steward)/.test(bot.installedPackage?.id ?? "") || fromHenry(bot.soul, "leader") || fromHenry(bot.soul, "worker");
+/** A bot of such a team, the one that leads it if there is more than one. */
 export const henryAmong = <T extends Bot>(bots: readonly T[]): T | undefined => {
-  const there = (part: Part) => bots.find((bot) => !bot.hidden && fromHenry(bot.soul, part));
-  return there("leader") ?? there("worker");
+  const team = bots.filter((bot) => !bot.movedTo && ofHenry(bot));
+  return team.find((bot) => bot.chiefOfStaff) ?? team[0];
 };
 
 /** The text as this release has it, or null when it is somebody's own or up to date. */

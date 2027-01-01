@@ -42,8 +42,10 @@ test("what somebody changed or emptied stays, and so does what an Environment ad
   expect(p.briefs).toEqual({ Steward: `Newer rules.\n\n${added}`, Other: brief.slice(1) });
 });
 
-test("finds a team that is there, also by its workers once somebody rewrote the one who leads it", () => {
-  expect(henryAmong([{ id: "a", soul: worker }, { id: "b", soul: leader }])?.id).toBe("b");
+test("knows a team that is there by its mark, whatever became of its words, and by its words where it has none", () => {
+  const steward = { installedPackage: { id: "lazurio-steward" } }, ours = { installedPackage: { id: "henry-bot" } };
+  for (const mark of [steward, ours, { installedPackage: { id: "lazurio-steward-large" } }]) expect(henryAmong([{ id: "x" }, { id: "a", soul: "Mine.", ...mark }, { id: "b", soul: "", chiefOfStaff: true, ...mark }])?.id).toBe("b");
+  expect(henryAmong([{ id: "a", soul: worker }, { id: "b", soul: leader, chiefOfStaff: true }])?.id).toBe("b");
   expect(henryAmong([{ id: "a", soul: worker }, { id: "b", soul: "Mine." }])?.id).toBe("a");
-  expect(henryAmong([{ id: "a", soul: leader, hidden: true }, { id: "b", soul: "" }, { id: "c" }])).toBeUndefined();
+  expect(henryAmong([{ id: "a", soul: leader, movedTo: {} }, { id: "b", soul: "" }, { id: "c", installedPackage: { id: "henry-bot-of-somebody" } }])).toBeUndefined();
 });

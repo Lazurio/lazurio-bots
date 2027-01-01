@@ -7,7 +7,6 @@ import { EXIT, flag, oneOf, parseCount, parseDuration, usageError, type Flags } 
 import { list } from "../../headless/commands.ts";
 import type { VerbContext, VerbOutcome } from "../../headless/context.ts";
 import { shortId } from "../../headless/output.ts";
-import { HENRY, henryAmong } from "../henry.ts";
 
 type Rec = Record<string, any>;
 
@@ -364,23 +363,21 @@ async function profileArgs(ctx: VerbContext): Promise<Rec> {
   }).filter(([, value]) => value !== undefined));
 }
 
-/** A whole team of ours from its template. Once: two teams would both take the same work. */
+/** A whole team of ours from its template (../teams.ts). The server makes one and no second. */
 async function fromTemplate(ctx: VerbContext, wanted: string): Promise<VerbOutcome> {
   if (wanted.trim().toLowerCase() !== "henrybot") throw usageError(`there is no template "${wanted}"`, "HenryBot: Henry, who takes work from GitHub, and his team");
   const own = ["name", "title", "description", "team", "prompt", "prompt-file"].find((name) => flag(ctx.flags, name) !== undefined);
   if (own || ctx.positionals.length) throw usageError("a template brings its own names and instructions", "change them afterwards with openmausbot bot update");
   const model = flag(ctx.flags, "model"), effort = flag(ctx.flags, "effort"), selection = model === undefined ? undefined : { ...instanceModel(model, "--model"), ...(effort === undefined ? {} : { effort }) };
   if (!selection && effort !== undefined) throw usageError("--effort goes with --model", "openmausbot models lists them");
-  const there = henryAmong((await fleet(ctx)).bots as { id: string; name: string; soul?: string }[]);
-  if (there) throw usageError(`a team from HenryBot is here already, with ${there.name} (id ${there.id})`);
-  const preview = dryRun(ctx, "import_team", { template: "HenryBot", release: HENRY.release, ...selection });
+  const preview = dryRun(ctx, "create_team", { template: "HenryBot", ...selection });
   if (preview) return preview;
-  const client = await ctx.client(), made = await client.json<Rec>("/api/teams/import", { method: "POST", body: JSON.stringify(HENRY.document) });
-  const human = [`Created team ${made.section} from HenryBot ${HENRY.release}: ${(made.bots as Rec[]).map((bot) => `${bot.name} (id ${bot.id})`).join(", ")}.`];
+  const client = await ctx.client(), made = await client.json<Rec>("/api/lazurio/teams", { method: "POST", body: JSON.stringify({ template: "HenryBot" }) });
+  const human = [`Created team ${made.team} from HenryBot ${made.release}: ${(made.bots as Rec[]).map((bot) => `${bot.name} (id ${bot.id})`).join(", ")}.`];
   // Each on the model that was asked for; the team is there already, so what one of them refuses is said and does not stop the rest.
   const refused: string[] = [];
   if (selection) for (const bot of made.bots as Rec[]) try { await client.tool("set_bot_model", { bot_id: bot.id, ...selection }); } catch (error) { refused.push(`${bot.name}: ${error instanceof Error ? error.message : String(error)}`); }
-  return { result: { success: !refused.length, team: made.section, bots: made.bots, ...(refused.length ? { error: `not on ${model}: ${refused.join("; ")}` } : {}) }, exitCode: refused.length ? EXIT.failed : EXIT.done,
+  return { result: { success: !refused.length, team: made.team, bots: made.bots, ...(refused.length ? { error: `not on ${model}: ${refused.join("; ")}` } : {}) }, exitCode: refused.length ? EXIT.failed : EXIT.done,
     human: [...human, ...(refused.length ? [`error: not on ${model}: ${refused.join("; ")}`] : [])] };
 }
 
