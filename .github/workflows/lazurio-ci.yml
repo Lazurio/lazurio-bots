@@ -37,7 +37,8 @@ jobs:
   interface:
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'release'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # The whole way on a computer took 54 minutes, and once more than an hour.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix: { mode: ["", "--phone", "--advanced"] }
