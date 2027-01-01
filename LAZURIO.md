@@ -49,7 +49,8 @@ A test or a server started by hand needs a data folder of its own (`OMB_DATA_DIR
 
 Upstream's own tests run without the layer, so they keep saying whether upstream's code works with our seams in it:
 `lazurio/upstream/suite.sh 1/8`, in a checkout nobody works in. What cannot pass here is in `lazurio/upstream/known-failures.txt`
-with its reason. Our own tests run with the layer on, as every server does.
+with its reason. Our own tests run with the layer on, as every server does. So do those of
+upstream that read every source file: `lazurio/upstream/rules.sh` runs them, for every pull request too, since a file of ours can break them.
 
 ## Releasing
 

@@ -27,7 +27,8 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: node scripts/check-layer-imports.mjs
-      - run: pnpm exec vitest run src/lazurio server/lazurio src/components/settings/lazurio-pages.test.ts scripts/testing/phone-route-coverage.test.ts scripts/testing/*ratchet*.test.ts server/app-settings/places.test.ts server/windows-hide.test.ts scripts/testing/source-coverage-map.test.ts src/components/lazy-screens.test.ts src/lib/relay-server-callers.test.ts server/bot-box/env.test.ts
+      - run: pnpm exec vitest run src/lazurio server/lazurio src/components/settings/lazurio-pages.test.ts scripts/testing/phone-route-coverage.test.ts src/components/lazy-screens.test.ts
+      - run: lazurio/upstream/rules.sh
       # The vectors run in the server's toolchain among the tests above; here in the page's, in the runner's Chrome.
       - run: node lazurio/check-contract.mjs
       - run: node --experimental-strip-types lazurio/check-off.mjs
