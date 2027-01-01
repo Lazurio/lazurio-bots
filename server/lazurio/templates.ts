@@ -5,6 +5,8 @@
 import { z } from "zod";
 import { layerOn } from "../../shared/lazurio/areas.ts";
 import { mainBotName } from "../../shared/lazurio/name.ts";
+import { readSectionContext, readSections, writeSectionContext } from "../section-context.ts";
+import { keepHenry } from "./henry.ts";
 import coordinator from "./templates/coordinator-bot.openmaus.json" with { type: "json" };
 import czech from "./templates/coordinator-bot.cs.json" with { type: "json" };
 
@@ -73,5 +75,6 @@ export function lazurioTemplates(deps: TemplateDeps): void {
   let told = "";
   const look = () => { try { keep(); told = ""; } catch (error) { const said = String(error); if (said !== told) console.error("[lazurio-templates] the main bot could not be brought to its template", error); told = said; } };
   look();
+  try { keepHenry({ store: deps.store, teams: { names: readSections, brief: (team) => readSectionContext(team)?.text, write: writeSectionContext } }); } catch (error) { console.error("[lazurio-templates] a team from HenryBot could not be brought to its template", error); }
   setInterval(look, 60_000).unref();
 }

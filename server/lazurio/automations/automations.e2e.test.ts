@@ -14,7 +14,7 @@ let child: ChildProcess | undefined;
 afterAll(async () => { child?.kill(); if (child) await waitForExit(child); await removeTempDir(home); });
 
 test.skipIf(process.platform === "win32")("an agent makes, changes, reads and takes away a bot's automations", async () => {
-  const port = await freePortBlock([0, 1]), env = { PATH: process.env.PATH, HOME: home, TMPDIR: home, OMB_DATA_DIR: join(home, "data"), OMB_BROWSER_CONNECTION: join(home, "b.json") };
+  const port = await freePortBlock([0, 1]), env = { PATH: process.env.PATH, HOME: home, TMPDIR: home, OMB_DATA_DIR: join(home, "data"), OMB_BROWSER_CONNECTION: join(home, "b.json"), OMB_DEFAULT_BOT_CWD: home };
   child = spawn(process.execPath, [...NODE, "server/index.ts"], { cwd: ROOT, stdio: "ignore", env: { ...env, OMB_PORT: String(port), OMB_WEBHOOK_PORT: String(port + 1) } });
   for (const end = Date.now() + 40_000; !await fetch(`http://127.0.0.1:${port}/api/health`).then((res) => res.ok, () => false);) {
     if (Date.now() > end) throw new Error("the server did not start");
@@ -45,6 +45,14 @@ test.skipIf(process.platform === "win32")("an agent makes, changes, reads and ta
   const listed = (await cli("bot", "show", "Scout")).out;
   for (const one of ["Morning", "Deploys", "Release scout"]) expect(listed).toContain(one);
   expect(listed).not.toContain(second);
+
+  const { team, bots } = await json("bot", "create", "--template", "HenryBot"), names = ["Henry", "Steward 1", "Steward 2", "Steward 3"];
+  expect([team, bots.map((bot: { name: string }) => bot.name)]).toEqual(["Steward", names]);
+  const all = (await (await fetch(`http://127.0.0.1:${port}/api/bots`)).json() as { bots: { name: string; section?: string; chiefOfStaff?: boolean; cwd?: string; soul: string }[] }).bots.filter((bot) => names.includes(bot.name)).sort((a, b) => a.name.localeCompare(b.name));
+  expect(all.map((bot) => [bot.section, Boolean(bot.chiefOfStaff), bot.cwd])).toEqual(names.map((name) => ["Steward", name === "Henry", home]));
+  expect(all[0]!.soul).toContain("result line");
+  const again = await cli("bot", "create", "--template", "HenryBot");
+  expect([again.code, again.out]).toEqual([2, expect.stringContaining("here already, with Henry")]);
 
   await json("routine", "delete", "Morning");
   await json("webhook", "delete", "Deploys");
