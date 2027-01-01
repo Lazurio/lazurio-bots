@@ -6,11 +6,16 @@ import type { ManagedPolicy } from "../managed-policy.ts";
 import { PASS, type RouteHandler } from "../routes/pass.ts";
 import { addServerLinePacks } from "../server-lines.ts";
 import { layerOn, OFF_TOOLS, routeOff } from "../../shared/lazurio/areas.ts";
+import { defaultBotCwd } from "./bot-cwd.ts";
 import { withoutPageCheck } from "./page-check.ts";
 
 // Upstream reads switches and announcements from its repository and applies them to running servers, how conversations are
 // stored among them. What runs here changes only with a release we took. Its own variable turns the reading off.
 if (layerOn()) process.env.OMB_DISABLE_ANNOUNCEMENTS ??= "1";
+// Upstream tests an AI by messages nobody asked for. An Environment's sign-ins are its people's plans, so nothing is sent on its own.
+if (layerOn()) process.env.OMB_AI_CHECKS ??= "0";
+// A folder for new bots that cannot be used stops the server now, also where there are bots already, not at the next bot somebody makes.
+defaultBotCwd();
 // What the server itself writes into a conversation, for a person whose page speaks Czech. The page has its own file (src/lazurio/cs.json).
 if (layerOn()) addServerLinePacks({ cs: czech });
 /** What the main bot says first, unless an operator gave a file of their own. Part of the code, so a built server has it too. */
