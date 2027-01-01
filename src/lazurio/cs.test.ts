@@ -5,7 +5,7 @@ import { afterEach, expect, it } from "vitest";
 import lines from "../../server/lazurio/cs.json";
 import "../../server/lazurio/layer.ts";
 import { initialGreeting, makerGreeting, setupChoices } from "../../server/initial-greeting";
-import { namesFinalAction, namesSecret } from "../../server/saved-steps/screen-words";
+import { unsafeStep } from "../../server/saved-steps/rules";
 import { serverLine } from "../../server/server-lines";
 import { loadLocale, setLocale, t } from "@/lib/i18n";
 import { en, localeChoices } from "@/locales";
@@ -40,7 +40,12 @@ it("greets a new bot's person, and knows a Czech button that must never be a sav
   expect(initialGreeting("Ada", "cs-CZ", "Marie")).toBe("Dobrý den, jsem Ada. Co pro vás mám udělat?");
   expect(makerGreeting("Ada", true, "cs")).toContain("nový bot vašeho týmu");
   expect(setupChoices("cs")).toHaveLength(setupChoices("en").length);
-  expect(["Odeslat", "Zaplatit 1 200 Kč", "Smazat zprávu", "Závazně objednat"].map((label) => namesFinalAction(label))).toEqual([true, true, true, true]);
-  expect(["Zobrazit další", "Hledat", "Send"].map((label) => namesFinalAction(label))).toEqual([false, false, true]);
-  expect(namesSecret("Heslo")).toBe(true);
+  const press = (label: string, windowTitle = "Okno") => unsafeStep({ tool: "click", args: {}, window: { title: windowTitle }, element: { role: "button", label, path: [`window:${windowTitle}`, `button:${label}`] } });
+  for (const label of ["Odeslat", "Odešlete zprávu", "Odeslání objednávky", "Pošlete nám dotaz", "Smazat", "Smažte vše", "Smazání účtu", "Odstraňte položku", "Odebrání z košíku", "Přesunout do koše", "Neukládat", "Zahoďte změny", "Zaplatit 1 200 Kč", "Zaplaťte kartou", "Platba kartou",
+    "Objednávka zavazující k platbě", "Závazně objednat", "Objednejte hned", "Koupit", "Kupte nyní", "Dokončení nákupu", "Předplaťte si", "Rezervujte termín", "Zveřejněte příspěvek", "Publikování", "Sdílejte", "Odpovězte", "Potvrďte", "Potvrzení platby", "Potvrzuji", "Souhlasím s podmínkami", "Převod peněz", "Převeďte částku", "Nahrajte soubor", "Schválení", "Odinstalujte", "Restartujte počítač"]) expect(press(label), label).toBe("final-action");
+  for (const label of ["Zobrazit další", "Hledat", "Otevřít soubor", "Výběr data", "Vybrat", "Kupón", "Obnovit stránku", "Zpět", "Nová složka", "Uložit", "Nastavení"]) expect(press(label), label).toBeNull();
+  expect(press("Ano", "Opravdu smazat konverzaci?")).toBe("final-action");
+  const fill = (label: string) => unsafeStep({ tool: "set_value", args: { value: "x" }, window: { title: "Okno" }, element: { role: "text field", label, path: [`text field:${label}`] } });
+  for (const label of ["Heslo", "Hesla", "Zadejte své heslo", "Potvrzení hesla", "Heslem chráněno", "Zadejte PIN", "Kód PINu", "Bezpečnostní kód", "Bezpečnostního kódu", "Ověřovací kód", "Zadání ověřovacího kódu", "Jednorázový kód", "Přístupové údaje", "Číslo karty", "Čísla karty", "Platební karta", "Údaje platební karty", "Tajný klíč", "API klíč", "Rodné číslo"]) expect(fill(label), label).toBe("secret-field");
+  for (const label of ["Jméno", "Město", "Číslo domu", "Poznámka", "Hledat"]) expect(fill(label), label).toBeNull();
 });
