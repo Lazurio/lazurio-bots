@@ -20,6 +20,8 @@ Contract 1 of `server/lazurio/work.ts`: how another service of the same Environm
 
 **Once.** `id` has at most 200 characters; a longer one is the service's to shorten. 201 comes only when a run of its own exists, and its run and its record are on the disk. When no answer arrives, or `failed`, send the same id again: it starts nothing twice, before a restart or after it. Bots keeps the record of each piece of work, whatever becomes of upstream's run or the conversation, until seven days after all of it ended, counted from `endedAt`, not from the end of its run. Later only the service knows the id, so it must never send one that it has in its own record.
 
+**Work begun by an older MausBot.** Its intake ran inside the server and handed work over through a webhook of its own, which its record in the data folder names (`github-intake.json`). After a move of that data the runs it had begun go on here, so they are listed under the source `github` with the id they were given, and handing one over again is a duplicate. That holds for what has not ended and for what ended within the last hour.
+
 **Work.**
 
 - `state`: `queued`, `running`, `waiting`, `held` (the run has ended, something it handed on has not) or `ended`. Hand over nothing else for the same thing before `ended`.
