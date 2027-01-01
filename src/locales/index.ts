@@ -1,4 +1,4 @@
-import en from "./en.json";
+import en from "./en.json"; import { czech } from "../lazurio/czech";
 
 export { en };
 export type LocaleKey = keyof typeof en;
@@ -64,7 +64,7 @@ export const locales: Record<string, LocalePack> = { en };
 export async function loadLocalePack(tag: string): Promise<LocalePack | undefined> {
   const name = localePacks[tag];
   if (locales[tag] || !name || name === "en") return locales[tag];
-  const pack: LocalePack = (await packLoaders[name]()).default;
+  const pack: LocalePack = (await (packLoaders[name] ?? czech)()).default;
   for (const [alias, shown] of Object.entries(localePacks)) if (shown === name) locales[alias] ??= pack;
   return pack;
 }
