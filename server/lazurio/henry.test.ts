@@ -35,7 +35,7 @@ test("a newer release changes what the template gave, in every team, and writes 
 });
 
 test("what somebody changed or emptied stays, and so does what an Environment added below our text", () => {
-  const added = `${LOCAL}\n\nAsk Eva about invoices.`, mine = `${leader}\nNever on Fridays.`;
+  const added = `${LOCAL}\n\nAsk about invoices first.`, mine = `${leader}\nNever on Fridays.`;
   const p = place([mine, "", `${worker}\n\n${added}`], { Steward: `${brief}\n\n${added}`, Other: `${brief.slice(1)}` });
   keepHenry(p.deps, NEWER);
   expect(p.bots.map((bot) => bot.soul)).toEqual([mine, "", `${NEWER.worker}\n\n${added}`]);
