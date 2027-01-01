@@ -32,7 +32,7 @@ const VERBS: Record<string, [options: ParseArgsOptionsConfig, positionals: numbe
   "webhook rotate": [SECRET, 1, run.webhookRotate],
   "bot list": [{}, 0, run.botList],
   "bot show": [{}, 1, run.botShow],
-  "bot create": [{ ...PROFILE, ...texts("model", "effort") }, 1, run.botCreate],
+  "bot create": [{ ...PROFILE, ...texts("model", "effort", "template") }, 1, run.botCreate],
   "bot update": [{ ...PROFILE, ...switches("no-team") }, 1, run.botUpdate],
   "bot model": [{ ...texts("effort", "task"), ...DRY }, 2, run.botModel],
 };
@@ -74,7 +74,10 @@ const HELP: Record<string, string> = {
                 [--prompt TEXT | --prompt-file FILE] [--dry-run]
   Make a bot. The prompt is its instructions (its SOUL.md): how it works and what it always or never does
   (--prompt - or --prompt-file - reads them from stdin). --description is the line rosters and other bots see.
-  Without --model it starts on the workspace's default model. Then give it work with openmausbot run.`,
+  Without --model it starts on the workspace's default model. Then give it work with openmausbot run.
+openmausbot bot create --template HenryBot [--model INSTANCE/MODEL [--effort E]] [--dry-run]
+  Make Henry, who takes work from GitHub, with his team of three. A newer release keeps its texts up to date,
+  except those somebody changed. Once: it refuses where such a team is already.`,
   "bot update": `openmausbot bot update BOT [--name NAME] [--title TEXT] [--description TEXT] [--team TEAM | --no-team]
                 [--prompt TEXT | --prompt-file FILE] [--dry-run]
   Change a bot's profile (by name or id): only what you give changes, and a prompt replaces its instructions.`,
