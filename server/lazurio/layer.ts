@@ -1,8 +1,10 @@
 // The seams: each function is called from exactly one line of an upstream file (lazurio/upstream/seams.txt).
+import czech from "./cs.json" with { type: "json" };
 import welcome from "./welcome.json" with { type: "json" };
 import type { AppConfig } from "../config.ts";
 import type { ManagedPolicy } from "../managed-policy.ts";
 import { PASS, type RouteHandler } from "../routes/pass.ts";
+import { addServerLinePacks } from "../server-lines.ts";
 import { layerOn, OFF_TOOLS, routeOff } from "../../shared/lazurio/areas.ts";
 import { withoutPageCheck } from "./page-check.ts";
 
@@ -11,6 +13,8 @@ import { withoutPageCheck } from "./page-check.ts";
 if (layerOn()) process.env.OMB_DISABLE_ANNOUNCEMENTS ??= "1";
 // Upstream tests an AI by messages nobody asked for. An Environment's sign-ins are its people's plans, so nothing is sent on its own.
 if (layerOn()) process.env.OMB_AI_CHECKS ??= "0";
+// What the server itself writes into a conversation, for a person whose page speaks Czech. The page has its own file (src/lazurio/cs.json).
+if (layerOn()) addServerLinePacks({ cs: czech });
 /** What the main bot says first, unless an operator gave a file of their own. Part of the code, so a built server has it too. */
 export const lazurioWelcome = (env: NodeJS.ProcessEnv): string | undefined => layerOn() && !env.OMB_WELCOME_FILE ? JSON.stringify(welcome) : undefined;
 
