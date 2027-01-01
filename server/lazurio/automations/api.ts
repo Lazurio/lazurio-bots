@@ -2,6 +2,7 @@
 // A webhook's secret leaves here only when asked: in the result with show_secret, or with secret_file in a file only
 // its owner can read, which is checked before the server makes the secret.
 import { accessSync, closeSync, constants, fsyncSync, ftruncateSync, openSync, realpathSync, renameSync, rmSync, statSync, writeSync, type Stats } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { dirname, resolve } from "node:path";
 
 
@@ -220,19 +221,22 @@ function secretTarget(args: Rec, tool: string): SecretTarget {
   if (existing && !existing.isFile()) throw invalid(`secret_file ${asked} is not a regular file`);
   if (existing && args.replace_secret_file !== true) throw invalid(`secret_file ${asked} already exists: pass replace_secret_file true to replace it`);
   if (!statOrNothing(dirname(asked), "secret_file")?.isDirectory()) throw invalid(`the folder of secret_file ${asked} does not exist`);
-  const file = existing ? realpathSync(asked) : asked, prepared = `${file}.${process.pid}.new`;
+  const file = existing ? realpathSync(asked) : asked, prepared = `${file}.${randomUUID()}.new`;
+  let made = false;
   try {
     if (existing) accessSync(file, constants.W_OK);
-    write(prepared, " ".repeat(SECRET_ROOM), "wx");
+    const descriptor = openSync(prepared, "wx", 0o600);
+    made = true;
+    fill(descriptor, " ".repeat(SECRET_ROOM));
   } catch (error) {
-    rmSync(prepared, { force: true });
+    if (made) forget(prepared); // never one that was there before
     throw invalid(`secret_file ${file} cannot be written (${codeOf(error)}), so no secret was made`);
   }
   return { show, file, prepared };
 }
 
-function write(path: string, content: string, flags: "wx" | "r+"): void {
-  const descriptor = openSync(path, flags, 0o600);
+/** Puts the content in place of what the open file holds, to the disk, and closes it. */
+function fill(descriptor: number, content: string): void {
   try {
     writeSync(descriptor, content);
     ftruncateSync(descriptor, Buffer.byteLength(content));
@@ -240,9 +244,14 @@ function write(path: string, content: string, flags: "wx" | "r+"): void {
   } finally { closeSync(descriptor); }
 }
 
+/** Takes our own file away if it can. What stays behind holds no secret, or one that was shown because it could not be saved. */
+function forget(path: string): void {
+  try { rmSync(path, { force: true }); } catch { /* the folder was closed meanwhile; the answer matters more */ }
+}
+
 /** Asks for the secret, and leaves nothing behind when none came. */
 async function withSecret(target: SecretTarget, action: "created" | "rotated", ask: () => Promise<Rec>): Promise<Rec> {
-  try { return credentialResult(await ask(), target, action); } finally { if (target.prepared) rmSync(target.prepared, { force: true }); }
+  try { return credentialResult(await ask(), target, action); } finally { if (target.prepared) forget(target.prepared); }
 }
 
 function statOrNothing(path: string, key: string): Stats | undefined {
@@ -262,7 +271,7 @@ function credentialResult(response: Rec, target: SecretTarget, action: "created"
   let saveError: string | undefined;
   if (target.file && target.prepared) {
     try {
-      write(target.prepared, `${credential.secret}\n`, "r+");
+      fill(openSync(target.prepared, "r+"), `${credential.secret}\n`);
       renameSync(target.prepared, target.file);
     } catch (error) { saveError = `webhook ${webhook.id} was ${action}, but its secret could not be saved to ${target.file} (${codeOf(error)})`; }
   }

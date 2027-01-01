@@ -293,6 +293,29 @@ describe("openmausbot webhook", () => {
     }
   });
 
+  it.skipIf(process.getuid?.() === 0)("shows it also when the folder was closed meanwhile, so not even its own file can go", async () => {
+    for (const shown of [[], ["--show-secret"]]) for (const verb of [["create", "Hook", "--bot", "Henry"], ["rotate", "Deploys"]]) {
+      const w = workspace(), folder = mkdtempSync(join(dir, "closed-")), file = join(folder, "hook.secret"), ask = w.request.getMockImplementation()!;
+      w.request.mockImplementation(async (path, init) => { const answer = await ask(path, init); if (init?.method === "POST") chmodSync(folder, 0o500); return answer; });
+      const ran = await w.run(["webhook", ...verb, "--secret-file", file, ...shown, "--json"]);
+      chmodSync(folder, 0o700);
+      expect([ran.code, ran.json().success, ran.json().credential.secret], ran.out).toEqual([1, false, SECRET]);
+    }
+  });
+
+  it("takes away only a file it made itself, and two at once do not meet", async () => {
+    const folder = mkdtempSync(join(dir, "two-")), file = join(folder, "hook.secret"), theirs = join(folder, `hook.secret.${process.pid}.new`);
+    writeFileSync(theirs, "somebody's\n");
+    const w = workspace(), ask = w.request.getMockImplementation()!, seen: number[] = [];
+    w.request.mockImplementation(async (path, init) => {
+      if (init?.method === "POST") { await new Promise((go) => setTimeout(go, 20)); seen.push(readdirSync(folder).length); }
+      return ask(path, init);
+    });
+    const both = await Promise.all([w.run(["webhook", "rotate", "Deploys", "--secret-file", file]), w.run(["webhook", "rotate", "Deploys", "--secret-file", file])]);
+    expect([both.map((ran) => ran.code), Math.max(...seen)]).toEqual([[0, 0], 3]);
+    expect([readdirSync(folder).sort(), readFileSync(theirs, "utf8"), readFileSync(file, "utf8")]).toEqual([["hook.secret", `hook.secret.${process.pid}.new`], "somebody's\n", `${SECRET}\n`]);
+  });
+
   it("leaves no file behind when the server refuses", async () => {
     const w = workspace(), folder = mkdtempSync(join(dir, "refused-"));
     w.request.mockImplementationOnce(w.request.getMockImplementation()!).mockImplementationOnce(async () => { throw refused(409, "not now"); });
