@@ -14,7 +14,8 @@ const runSchema = z.object({
   startedAt: z.number().optional(), finishedAt: z.number().optional(), retryAt: z.number().optional(), threadId: z.string().optional(), asked: z.literal(true).optional(),
   retried: z.enum(["stalled", "restarted", "rate_limited", "provider", "usage_limit", "failed"]).optional(), errorCode: z.string().optional(), error: z.string().optional(), output: z.string().optional(),
 });
-const entrySchema = z.object({ source: z.string(), id: z.string(), botId: z.string(), run: runSchema });
+/** `endedAt`: when all of it, what the run handed on too, was first seen to be over. */
+const entrySchema = z.object({ source: z.string(), id: z.string(), botId: z.string(), run: runSchema, endedAt: z.number().optional() });
 const sourceSchema = z.object({ webhookId: z.string(), botId: z.string(), prompt: z.string(), maxPendingRuns: z.number() });
 export type KeptRun = z.infer<typeof runSchema>;
 export type Entry = z.infer<typeof entrySchema>;

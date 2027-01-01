@@ -33,7 +33,10 @@ export interface WorkView {
   retryAt?: number;
   createdAt: number;
   startedAt?: number;
+  /** When the run ended; what it handed on may have gone on. */
   finishedAt?: number;
+  /** When all of it was first seen to be over. */
+  endedAt?: number;
   /** The last sign of life in the run or in anything it handed on; unknown after a restart until the next one. */
   progressAt?: number;
   /** What the bot's last message names as the result of its work (RESULT_LINE), as it was written: the service checks it. */
@@ -123,7 +126,14 @@ export function createWork(deps: WorkDeps) {
     return live.find((bot) => bot.id === wanted) ?? (named.length > 1 ? refuse(409, "bot-ambiguous", "more than one bot has this name; use its id") : named[0]) ?? refuse(410, "bot-missing", "there is no such bot");
   };
   const treeOf = ({ run }: Entry) => run.threadId ? deps.coordinator.job(run.threadId, run.startedAt ?? run.createdAt).rows : [];
-  const over = (entry: Entry) => ENDED.has(entry.run.status) && treeOf(entry).every((row) => ENDED.has(row.status));
+  /** The entry with the end of the whole work: from there its record is kept, not from the end of the run that handed the rest on. */
+  const settled = (entry: Entry): Entry => {
+    const over = ENDED.has(entry.run.status) && treeOf(entry).every((row) => ENDED.has(row.status));
+    if (over === (entry.endedAt !== undefined)) return entry;
+    const { endedAt: _, ...open } = entry, next = over ? { ...open, endedAt: now() } : open;
+    record.note(next);
+    return next;
+  };
 
   const hear = (run: RoutineRun) => { const entry = record.ofRun(run.id); if (entry) record.note({ ...entry, run: keptRun(run) }); };
   for (const run of early.splice(0)) hear(run);
@@ -135,8 +145,8 @@ export function createWork(deps: WorkDeps) {
     record.keep({ ...entry, run: run ? keptRun(run) : { ...entry.run, status: "failed", error: ROUTINE_TURN_GONE, finishedAt: now() } });
   }
 
-  const view = (entry: Entry): WorkView => {
-    const { run } = entry, rows = treeOf(entry), live = rows.filter((row) => !ENDED.has(row.status)), ended = ENDED.has(run.status);
+  const view = (known: Entry): WorkView => {
+    const entry = settled(known), { run } = entry, rows = treeOf(entry), live = rows.filter((row) => !ENDED.has(row.status)), ended = ENDED.has(run.status);
     const said = (run.threadId ? deps.lastMessage(run.threadId, entry.botId) : undefined) ?? run.output;
     const state = run.status === "queued" ? "queued" : !ended ? run.status === "waiting" ? "waiting" : "running" : live.length ? "held" : "ended";
     const progress = [run.threadId && seen.get(run.threadId), ...rows.flatMap((row) => [row.lastActivityAt ?? row.startedAt ?? row.createdAt, seen.get(row.assignee.destination.threadId)])].filter((at): at is number => typeof at === "number");
@@ -145,7 +155,7 @@ export function createWork(deps: WorkDeps) {
     return {
       id: entry.id, run: run.id, state, retries: run.status === "queued" && run.retried !== undefined, createdAt: run.createdAt,
       ...(waitsFor ? { waitsFor } : {}), ...(state === "ended" ? { outcome: run.status as "completed" } : {}), ...(cause ? { cause } : {}),
-      ...(run.status === "queued" && run.retryAt ? { retryAt: run.retryAt } : {}), ...(run.startedAt ? { startedAt: run.startedAt } : {}), ...(ended && run.finishedAt ? { finishedAt: run.finishedAt } : {}),
+      ...(run.status === "queued" && run.retryAt ? { retryAt: run.retryAt } : {}), ...(run.startedAt ? { startedAt: run.startedAt } : {}), ...(ended && run.finishedAt ? { finishedAt: run.finishedAt } : {}), ...(entry.endedAt ? { endedAt: entry.endedAt } : {}),
       ...(progress.length ? { progressAt: Math.max(...progress) } : {}), ...(result ? { result } : {}), ...(ended && said ? { report: said.slice(-REPORT_MAX) } : {}),
     };
   };
@@ -154,7 +164,7 @@ export function createWork(deps: WorkDeps) {
   const sweep = () => {
     if (now() - swept < SWEEP_MS) return;
     swept = now();
-    for (const entry of record.all()) if ((entry.run.finishedAt ?? entry.run.createdAt) < now() - KEEP_MS && over(entry)) record.forget(entry);
+    for (const entry of record.all()) if ((settled(entry).endedAt ?? Infinity) < now() - KEEP_MS) record.forget(entry);
   };
   sweep();
 

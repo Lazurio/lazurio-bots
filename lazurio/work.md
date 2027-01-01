@@ -16,7 +16,7 @@ Contract 1 of `server/lazurio/work.ts`: how another service of the same Environm
 
 `<source>` is a name such as `github`. People see it in Automations as `Lazurio: github` and may pause it there. Any other change there (another bot, other words, a filter, a room) stops the source with `changed` until the service opens it again. The bot gets `instructions` and, marked as outside data, `event` and `payload`.
 
-**Once.** `id` has at most 200 characters; a longer one is the service's to shorten. 201 comes only when a run of its own exists, and its run and its record are on the disk. When no answer arrives, or `failed`, send the same id again: it starts nothing twice, before a restart or after it. Bots keeps the record of each piece of work, whatever becomes of upstream's run or the conversation, until seven days after its end, and longer while something it handed on still works. Later only the service knows the id, so it must never send one that it has in its own record.
+**Once.** `id` has at most 200 characters; a longer one is the service's to shorten. 201 comes only when a run of its own exists, and its run and its record are on the disk. When no answer arrives, or `failed`, send the same id again: it starts nothing twice, before a restart or after it. Bots keeps the record of each piece of work, whatever becomes of upstream's run or the conversation, until seven days after all of it ended, counted from `endedAt`, not from the end of its run. Later only the service knows the id, so it must never send one that it has in its own record.
 
 **Work.**
 
@@ -27,6 +27,7 @@ Contract 1 of `server/lazurio/work.ts`: how another service of the same Environm
 - `retries`, `retryAt`: Bots starts it again by itself. Do not hand it over again meanwhile.
 - `progressAt`: the last sign of life in it or in anything it handed on. Missing after a restart until the next one.
 - `result`: `{kind, url?}` from the last line of the bot's last message, `LAZURIO-RESULT <kind> <https address>`. It is the bot's claim; the service checks it. The instructions name the kinds.
+- `finishedAt`: when the run ended. `endedAt`: when all of it, what it handed on too, was first seen to be over.
 - `report`: the end of that message, at most 4,000 characters. It may hold anything: never put it on a public page.
 
 An id that is not in the list is unknown here: never taken, or ended more than seven days ago.

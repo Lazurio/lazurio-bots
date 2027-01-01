@@ -102,14 +102,30 @@ test("an end nobody heard is told as the server's fault, and one heard at the st
   expect(changed.again().work.list("github", ID)[0]).toMatchObject({ state: "queued", retries: true, retryAt: 99_000, cause: "server" });
 });
 
-test("a record is kept for seven days after the end, and longer while something still works", async () => {
-  const at = await taken();
+test("a record is kept for seven days after all of the work ended, however long after its run", async () => {
+  const DAY = 24 * 60 * 60_000, at = await taken();
   at.w.rows = [row("a", "running", "t2")];
   at.turn({ status: "completed", finishedAt: 5_000 }, true);
-  at.w.now = 5_000 + 8 * 24 * 60 * 60_000;
-  expect(at.again().work.list("github", null)).toHaveLength(1);
-  at.w.rows = [];
-  expect(at.again().work.list("github", null)).toHaveLength(0);
+  at.w.now = 10 * DAY;
+  expect(at.again().work.list("github", ID)[0]).toMatchObject({ state: "held", finishedAt: 5_000 });
+  // The teammate ends ten days after the run. Nobody asks before the server starts again; then the seven days begin.
+  at.w.rows = [row("a", "completed", "t2")];
+  const over = at.again();
+  expect(over.work.list("github", ID)[0]).toMatchObject({ state: "ended", outcome: "completed", result: { kind: "approved" }, finishedAt: 5_000, endedAt: 10 * DAY });
+  at.w.now = 17 * DAY - 1;
+  expect(await at.again().work.take("github", event)).toMatchObject({ duplicate: true, work: { state: "ended", endedAt: 10 * DAY } });
+  at.w.now = 17 * DAY + 1;
+  expect(at.again().work.list("github", null)).toEqual([]);
+});
+
+test("work that goes on after it was over is not over, and its seven days begin again", async () => {
+  const at = await taken();
+  at.turn({ status: "completed", finishedAt: 5_000 });
+  expect(at.work.list("github", ID)[0]).toMatchObject({ state: "ended", endedAt: 7_000 });
+  at.w.rows = [row("a", "queued", "t2")];
+  expect(at.again().work.list("github", ID)[0]).not.toHaveProperty("endedAt");
+  at.w.rows = []; at.w.now = 50_000;
+  expect(at.again().work.list("github", ID)[0]!.endedAt).toBe(50_000);
 });
 
 test("a stop ends the top of what was handed on, then the run", async () => {
