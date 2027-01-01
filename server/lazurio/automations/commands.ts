@@ -177,7 +177,7 @@ const ok = (result: unknown, human: string[]): VerbOutcome => ({ result, exitCod
 /** Upstream's output takes every secret out. This one is printed only now, because somebody asked for it or because it could not be saved;
  * then the command has failed, though the webhook is there. */
 function revealing(ctx: VerbContext, made: VerbOutcome): VerbOutcome {
-  const failed = (made.result as Rec).error as string | undefined, outcome = failed ? { ...made, exitCode: EXIT.failed, human: [`error: ${failed}. Keep it now:`, ...made.human] } : made;
+  const failed = (made.result as Rec).error as string | undefined, outcome = failed ? { ...made, exitCode: EXIT.failed, human: [`Not saved: ${failed}. Keep it now:`, ...made.human] } : made;
   if (ctx.flags["show-secret"] !== true && !failed) return outcome;
   ctx.io.out(ctx.flags.json === true ? JSON.stringify(outcome.result, null, 2) : outcome.human.join("\n"));
   return { ...outcome, printed: true };
@@ -378,7 +378,7 @@ async function fromTemplate(ctx: VerbContext, wanted: string): Promise<VerbOutco
   const refused: string[] = [];
   if (selection) for (const bot of made.bots as Rec[]) try { await client.tool("set_bot_model", { bot_id: bot.id, ...selection }); } catch (error) { refused.push(`${bot.name}: ${error instanceof Error ? error.message : String(error)}`); }
   return { result: { success: !refused.length, team: made.team, bots: made.bots, ...(refused.length ? { error: `not on ${model}: ${refused.join("; ")}` } : {}) }, exitCode: refused.length ? EXIT.failed : EXIT.done,
-    human: [...human, ...(refused.length ? [`error: not on ${model}: ${refused.join("; ")}`] : [])] };
+    human: [...human, ...(refused.length ? [`Not on ${model}: ${refused.join("; ")}`] : [])] };
 }
 
 export async function botCreate(ctx: VerbContext): Promise<VerbOutcome> {
