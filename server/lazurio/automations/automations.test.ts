@@ -1,6 +1,6 @@
 import "../../testing/scrub-ambient-omb-env.ts";
 
-import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
@@ -265,6 +265,39 @@ describe("openmausbot webhook", () => {
     expect(human.out).toContain(`The secret is in ${file}, readable only by you.`);
     expect(human.out + human.err).not.toContain(SECRET);
     expect(w.writes.at(-1)).toEqual({ method: "POST", path: "/api/webhooks/w-new-1/rotate" });
+  });
+
+  it("asks for no secret it has no place for, so a rotation never ends the old one in vain", async () => {
+    const w = workspace(), locked = join(dir, "locked"), mine = join(locked, "old.secret");
+    mkdirSync(locked);
+    writeFileSync(mine, "old\n");
+    chmodSync(locked, 0o500);
+    const places = [...(process.platform === "linux" ? ["/proc/version"] : []), ...(process.getuid?.() === 0 ? [] : [mine, join(locked, "new.secret")])];
+    for (const file of places) for (const shown of [[], ["--show-secret"]]) for (const verb of [["create", "Hook", "--bot", "Henry"], ["rotate", "Deploys"]]) {
+      const ran = await w.run(["webhook", ...verb, "--secret-file", file, ...(existsSync(file) ? ["--force"] : []), ...shown, "--json"]);
+      expect([ran.code, ran.json().error], file).toEqual([2, expect.stringContaining("so no secret was made")]);
+    }
+    chmodSync(locked, 0o700);
+    expect([readFileSync(mine, "utf8"), readdirSync(locked), w.writes]).toEqual(["old\n", ["old.secret"], []]);
+  });
+
+  it("shows a secret it could not save after all, and says that it failed", async () => {
+    for (const [verb, json] of [[["create", "Hook", "--bot", "Henry"], true], [["rotate", "Deploys"], true], [["rotate", "Deploys"], false]] as const) {
+      const w = workspace(), folder = mkdtempSync(join(dir, "gone-")), file = join(folder, "hook.secret"), ask = w.request.getMockImplementation()!;
+      // The folder goes while the server makes the secret.
+      w.request.mockImplementation(async (path, init) => { const answer = await ask(path, init); if (init?.method === "POST") rmSync(folder, { recursive: true }); return answer; });
+      const ran = await w.run(["webhook", ...verb, "--secret-file", file, ...(json ? ["--json"] : [])]);
+      expect([ran.code, ran.out.includes(SECRET), ran.out.includes(`could not be saved to ${file} (ENOENT)`)], ran.out).toEqual([1, true, true]);
+      if (json) expect(ran.json()).toMatchObject({ success: false, credential: { secret: SECRET } });
+      expect(ran.out).not.toContain("readable only by you");
+    }
+  });
+
+  it("leaves no file behind when the server refuses", async () => {
+    const w = workspace(), folder = mkdtempSync(join(dir, "refused-"));
+    w.request.mockImplementationOnce(w.request.getMockImplementation()!).mockImplementationOnce(async () => { throw refused(409, "not now"); });
+    expect((await w.run(["webhook", "create", "Hook", "--bot", "Henry", "--secret-file", join(folder, "hook.secret")])).code).not.toBe(0);
+    expect(readdirSync(folder)).toEqual([]);
   });
 
   it("prints the secret only with --show-secret", async () => {

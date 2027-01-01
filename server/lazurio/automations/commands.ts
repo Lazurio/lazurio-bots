@@ -174,9 +174,11 @@ function routineLine(routine: Rec, names: Fleet): string {
 }
 
 const ok = (result: unknown, human: string[]): VerbOutcome => ({ result, exitCode: EXIT.done, human });
-/** Upstream's output takes every secret out. This one is printed only now and only because somebody asked for it. */
-function revealing(ctx: VerbContext, outcome: VerbOutcome): VerbOutcome {
-  if (ctx.flags["show-secret"] !== true) return outcome;
+/** Upstream's output takes every secret out. This one is printed only now, because somebody asked for it or because it could not be saved;
+ * then the command has failed, though the webhook is there. */
+function revealing(ctx: VerbContext, made: VerbOutcome): VerbOutcome {
+  const failed = (made.result as Rec).error as string | undefined, outcome = failed ? { ...made, exitCode: EXIT.failed, human: [`error: ${failed}. Keep it now:`, ...made.human] } : made;
+  if (ctx.flags["show-secret"] !== true && !failed) return outcome;
   ctx.io.out(ctx.flags.json === true ? JSON.stringify(outcome.result, null, 2) : outcome.human.join("\n"));
   return { ...outcome, printed: true };
 }

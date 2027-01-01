@@ -1,10 +1,9 @@
 // What the automation commands ask of the server: arguments in, one request out, the answer without prompts nobody asked for.
 // A webhook's secret leaves here only when asked: in the result with show_secret, or with secret_file in a file only
 // its owner can read, which is checked before the server makes the secret.
-import { statSync, type Stats } from "node:fs";
+import { accessSync, closeSync, constants, fsyncSync, ftruncateSync, openSync, realpathSync, renameSync, rmSync, statSync, writeSync, type Stats } from "node:fs";
 import { dirname, resolve } from "node:path";
 
-import { writeFileAtomic } from "../../atomic.ts";
 
 type Fetcher = (path: string, options?: RequestInit) => Promise<any>;
 type Rec = Record<string, any>;
@@ -201,9 +200,13 @@ async function checkRoomGoal(fetcher: Fetcher, botId: string, channelId: string)
   }
 }
 
-interface SecretTarget { show: boolean; file?: string }
+interface SecretTarget { show: boolean; file?: string; prepared?: string }
+/** More than a secret takes, so writing it later needs no room that is not there already. */
+const SECRET_ROOM = 512;
+const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code ?? "error";
 
-/** Checked before the request, so a secret made by the server is never lost to a file that cannot be written. */
+/** All of it before the request: the server makes a secret once and a rotation ends the old one at that moment, so the place for the new
+ * one is made and written to first, beside the file it will become. */
 function secretTarget(args: Rec, tool: string): SecretTarget {
   const show = args.show_secret === true;
   if (args.secret_file === undefined) {
@@ -213,12 +216,33 @@ function secretTarget(args: Rec, tool: string): SecretTarget {
   }
   const path = text(args, "secret_file", 4_096);
   if (path === "-" || path.startsWith("/dev/")) throw invalid("secret_file must be a file, never a terminal or a device: use show_secret to see the secret");
-  const file = resolve(path);
-  const existing = statOrNothing(file, "secret_file");
-  if (existing && !existing.isFile()) throw invalid(`secret_file ${file} is not a regular file`);
-  if (existing && args.replace_secret_file !== true) throw invalid(`secret_file ${file} already exists: pass replace_secret_file true to replace it`);
-  if (!statOrNothing(dirname(file), "secret_file")?.isDirectory()) throw invalid(`the folder of secret_file ${file} does not exist`);
-  return { show, file };
+  const asked = resolve(path), existing = statOrNothing(asked, "secret_file");
+  if (existing && !existing.isFile()) throw invalid(`secret_file ${asked} is not a regular file`);
+  if (existing && args.replace_secret_file !== true) throw invalid(`secret_file ${asked} already exists: pass replace_secret_file true to replace it`);
+  if (!statOrNothing(dirname(asked), "secret_file")?.isDirectory()) throw invalid(`the folder of secret_file ${asked} does not exist`);
+  const file = existing ? realpathSync(asked) : asked, prepared = `${file}.${process.pid}.new`;
+  try {
+    if (existing) accessSync(file, constants.W_OK);
+    write(prepared, " ".repeat(SECRET_ROOM), "wx");
+  } catch (error) {
+    rmSync(prepared, { force: true });
+    throw invalid(`secret_file ${file} cannot be written (${codeOf(error)}), so no secret was made`);
+  }
+  return { show, file, prepared };
+}
+
+function write(path: string, content: string, flags: "wx" | "r+"): void {
+  const descriptor = openSync(path, flags, 0o600);
+  try {
+    writeSync(descriptor, content);
+    ftruncateSync(descriptor, Buffer.byteLength(content));
+    fsyncSync(descriptor);
+  } finally { closeSync(descriptor); }
+}
+
+/** Asks for the secret, and leaves nothing behind when none came. */
+async function withSecret(target: SecretTarget, action: "created" | "rotated", ask: () => Promise<Rec>): Promise<Rec> {
+  try { return credentialResult(await ask(), target, action); } finally { if (target.prepared) rmSync(target.prepared, { force: true }); }
 }
 
 function statOrNothing(path: string, key: string): Stats | undefined {
@@ -235,22 +259,24 @@ function credentialResult(response: Rec, target: SecretTarget, action: "created"
   const webhook = response?.webhook;
   const credential = response?.credential;
   if (!webhook || typeof webhook.id !== "string" || typeof credential?.secret !== "string") throw new Error("the server did not return the webhook and its secret");
-  if (target.file) {
+  let saveError: string | undefined;
+  if (target.file && target.prepared) {
     try {
-      writeFileAtomic(target.file, `${credential.secret}\n`, { mode: 0o600 });
-    } catch (error) {
-      throw new Error(`Webhook ${webhook.id} was ${action}, but its secret could not be saved to ${target.file} `
-        + `(${(error as NodeJS.ErrnoException).code ?? "error"}): rotate it again (rotate_webhook_secret) to get a new one`);
-    }
+      write(target.prepared, `${credential.secret}\n`, "r+");
+      renameSync(target.prepared, target.file);
+    } catch (error) { saveError = `webhook ${webhook.id} was ${action}, but its secret could not be saved to ${target.file} (${codeOf(error)})`; }
   }
+  // Nobody can ask for it again, so one that could not be saved is shown instead of lost.
+  const show = target.show || saveError !== undefined;
   return {
-    success: true,
+    success: saveError === undefined,
     webhook,
     ingress: response.ingress,
+    ...(saveError === undefined ? {} : { error: saveError }),
     credential: {
       endpointUrl: credential.endpointUrl,
-      ...(target.show ? { secret: credential.secret, url: credential.url } : {}),
-      ...(target.file ? { secretFile: target.file } : {}),
+      ...(show ? { secret: credential.secret, url: credential.url } : {}),
+      ...(target.file && saveError === undefined ? { secretFile: target.file } : {}),
     },
   };
 }
@@ -323,7 +349,6 @@ async function dispatch(name: string, args: Rec, fetcher: Fetcher): Promise<unkn
     }
 
     case "create_webhook": {
-      const target = secretTarget(args, "create_webhook");
       const body: Rec = {
         name: text(args, "name", 80),
         prompt: args.prompt === undefined ? "" : text(args, "prompt", 20_000, { allowEmpty: true }),
@@ -332,7 +357,8 @@ async function dispatch(name: string, args: Rec, fetcher: Fetcher): Promise<unkn
         ...(args.delivery === undefined ? {} : { delivery: args.delivery }),
         ...(args.enabled === undefined ? {} : { enabled: args.enabled }),
       };
-      return credentialResult(await fetcher("/api/webhooks", { method: "POST", body: JSON.stringify(body) }), target, "created");
+      const target = secretTarget(args, "create_webhook");
+      return await withSecret(target, "created", () => fetcher("/api/webhooks", { method: "POST", body: JSON.stringify(body) }));
     }
 
     case "delete_webhook": {
@@ -344,8 +370,7 @@ async function dispatch(name: string, args: Rec, fetcher: Fetcher): Promise<unkn
     case "rotate_webhook_secret": {
       const webhookId = id(args, "webhook_id");
       const target = secretTarget(args, "rotate_webhook_secret");
-      const rotated = await found(fetcher(`/api/webhooks/${encodeURIComponent(webhookId)}/rotate`, { method: "POST", body: "{}" }), "Webhook", webhookId);
-      return credentialResult(rotated, target, "rotated");
+      return await withSecret(target, "rotated", () => found(fetcher(`/api/webhooks/${encodeURIComponent(webhookId)}/rotate`, { method: "POST", body: "{}" }), "Webhook", webhookId));
     }
 
     // Upstream's tool for a bot's profile leaves its instructions out.
