@@ -39,11 +39,16 @@ export function lazurioPolicy(): ManagedPolicy | null {
   };
 }
 
-/** What config.json may not change here. The bots read the Environment's own MCP servers and skills. */
+/** The language of the Environment's Folder, which whoever runs this server gives it. Upstream ignores a language it does not know too. */
+const folderLanguage = (given = (process.env.LAZURIO_LANGUAGE ?? "").trim().toLowerCase()) => /^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$/.test(given) ? { language: given } : {};
+
+/** What config.json may not change here. The bots read the Environment's own MCP servers and skills. The place speaks
+ * its Folder's language until somebody sets another. */
 export function lazurioConfig(config: AppConfig): AppConfig {
   if (!layerOn()) return config;
   return {
     ...config,
+    ...(config.language ? {} : folderLanguage()),
     features: { ...config.features, browser: false, sharedComputers: false, promotions: false, claudeUserMcp: true, claudeUserSkills: true, codexUserSkills: true },
     privacy: { ...config.privacy, offTheGrid: true },
     // Upstream's first run signs an AI in and offers its cloud. The Environment has its sign-ins, so people start at the main bot.
