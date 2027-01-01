@@ -12138,7 +12138,7 @@ ROUTES.push(createDataRoutes({
   compileChart, validateVegaLite, renderer: chartRenderer,
   exportRoots: dataExportRoots,
 }));
-ROUTES.push(threadPages.routes); ROUTES.push(lazurioBrowser({ store, broadcast, viewer: viewerFor, visible: visibleTo }), lazurioWork({ dataDir: DATA_DIR, webhooks, routines: () => routines!, coordinator, bots: () => store.bots, claim: () => workspaceMaintenance.request(), observe: (listener) => bus.subscribe(listener), lastMessage: (threadId, botId) => store.activePath(threadId).findLast((message) => message.role === "bot" && message.kind === "text" && (!message.from || message.from.botId === botId))?.text }));
+ROUTES.push(threadPages.routes); ROUTES.push(lazurioBrowser({ store, broadcast, viewer: viewerFor, visible: visibleTo }), lazurioWork({ dataDir: DATA_DIR, engineOf: (botId) => store.bot(botId)?.modelSelection.instanceId, engines: () => registry.describe({ known: true, reuse: { ms: ENGINE_LIST_REUSE_MS, changed: () => {} } }), webhooks, routines: () => routines!, coordinator, bots: () => store.bots, claim: () => workspaceMaintenance.request(), observe: (listener) => bus.subscribe(listener), lastMessage: (threadId, botId) => store.activePath(threadId).findLast((message) => message.role === "bot" && message.kind === "text" && (!message.from || message.from.botId === botId))?.text }));
 ROUTES.push(createLiveRoutes({
   calls: liveCalls, deviceRevoked: (device) => { phonePush.forget(`companion:${device}`); phoneActivity.forget(`companion:${device}`); phones.forgetShared(`companion:${device}`); publishedPages.phoneRemoved(device); },
   resolveTarget: (botId, threadId) => {

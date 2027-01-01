@@ -18,7 +18,7 @@ test("every end has a fixed word, and a retry of Bots' own is told from an end",
     [{ status: "queued", retried: "usage_limit" }, undefined, "limit"], [{ status: "queued", retried: "restarted" }, undefined, "server"], [{ status: "queued", retried: "stalled" }, undefined, "model"],
     [{ status: "failed", errorCode: "routines.server.signedOut" }, undefined, "sign-in"], [{ status: "failed", errorCode: "routines.server.overLimit" }, undefined, "time-limit"],
     [{ status: "failed", errorCode: "routines.server.stillBusy" }, undefined, "not-started"],
-    [{ status: "failed", errorCode: "routines.server.failedAfterRetry", retried: "provider" }, undefined, "model"],
+    [{ status: "failed", errorCode: "routines.server.failedAfterRetry", retried: "provider" }, undefined, "model"], [{ status: "failed", errorCode: "routines.server.failedAfterRetry", retried: "failed" }, undefined, "model"],
     [{ status: "failed", errorCode: "routines.server.failedAfterRetry", retried: "provider", error: `Failed after one automatic retry: ${ROUTINE_TURN_GONE}` }, undefined, "server"],
     [{ status: "failed", error: "/home/somebody/secret is missing" }, undefined, "failed"],
   ];
@@ -35,15 +35,15 @@ const folders: string[] = [];
 afterEach(() => { for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true }); });
 const ID = "review:acme/app#1@abc";
 const row = (id: string, status: string, thread: string, more: object = {}) => ({ id, status, createdAt: 3_000, assignee: { destination: { threadId: thread } }, ...more });
-type World = { runs: RoutineRun[]; rows: object[]; hooks: WebhookTrigger[]; told: string[]; now: number; said?: string; receive: (event: { deliveryId?: string }) => object };
+type World = { engines: Array<{ instanceId: string; snapshot: { state: string; authenticated?: boolean; unverified?: boolean } }>; runs: RoutineRun[]; rows: object[]; hooks: WebhookTrigger[]; told: string[]; now: number; said?: string; receive: (event: { deliveryId?: string }) => object };
 
 /** Bots as the service meets it; `again` is the same data after a restart. */
 function start(world: Partial<World> = {}, dataDir = mkdtempSync(join(tmpdir(), "lazurio-work-"))) {
   if (!folders.includes(dataDir)) folders.push(dataDir);
-  const listeners: Array<(event: { threadId: string }) => void> = [], w: World = Object.assign({ runs: [], rows: [], hooks: [], told: [], now: 7_000, said: "Reviewed.\nLAZURIO-RESULT approved https://github.com/acme/app/pull/1",
+  const listeners: Array<(event: { threadId: string }) => void> = [], w: World = Object.assign({ engines: [], runs: [], rows: [], hooks: [], told: [], now: 7_000, said: "Reviewed.\nLAZURIO-RESULT approved https://github.com/acme/app/pull/1",
     receive: (event: { deliveryId?: string }) => { const made = run({ deliveryId: event.deliveryId, status: "queued", startedAt: undefined, threadId: undefined, createdAt: w.now }); w.runs.push(made); w.told.push("receive"); return { runId: made.id, duplicate: false, deliveryId: event.deliveryId }; } }, world);
   const deps = {
-    dataDir,
+    dataDir, engineOf: () => "claude", engines: async () => w.engines,
     webhooks: { list: () => w.hooks, create: (input: object) => { const webhook = { id: `h${w.hooks.length + 1}`, endpointId: "e1", enabled: true, runOn: "maus", ...input } as WebhookTrigger; w.hooks.push(webhook); return { webhook }; },
       update: (id: string, patch: object) => { w.told.push("update"); return Object.assign(w.hooks.find((one) => one.id === id)!, patch); }, currentSecret: () => ({ secret: "s" }), receive: (_endpoint: string, _secret: string, event: object) => w.receive(event) },
     routines: () => ({ runById: (id: string) => w.runs.find((one) => one.id === id), cancelRun: async (id: string) => { w.told.push(`run ${id}`); const at = w.runs.find((one) => one.id === id); if (at) { Object.assign(at, { status: "cancelled", finishedAt: 9_000 }); workHeard({ kind: "routine.run", run: at }); } } }),
@@ -57,7 +57,7 @@ function start(world: Partial<World> = {}, dataDir = mkdtempSync(join(tmpdir(), 
     turn: (more: Partial<RoutineRun>, dropped = false) => { const at = Object.assign(w.runs[0]!, more); if (dropped) w.runs.length = 0; workHeard({ kind: "routine.run", run: at }); } };
 }
 const open = { bot: "ada", instructions: "Review." }, event = { id: ID, event: "github.review" };
-async function taken(world: Partial<World> = {}) { const at = start(world); at.work.open("github", open); await at.work.take("github", event); at.turn({ status: "running", startedAt: 2_000, threadId: "t1" }); return at; }
+async function taken(world: Partial<World> = {}) { const at = start(world); await at.work.open("github", open); await at.work.take("github", event); at.turn({ status: "running", startedAt: 2_000, threadId: "t1" }); return at; }
 
 test("work is over only when what it handed on is over too", async () => {
   const { work, w, event: heard, turn } = await taken();
@@ -140,7 +140,7 @@ test("a stop ends the top of what was handed on, then the run", async () => {
 test("a paused source keeps its pause and takes nothing new", async () => {
   const { work, w } = await taken();
   w.hooks[0]!.enabled = false;
-  expect(work.open("github", open).paused).toBe(true);
+  expect((await work.open("github", open)).paused).toBe(true);
   expect(await work.take("github", event)).toMatchObject({ duplicate: true });
   await expect(work.take("github", { id: "new", event: "x" })).rejects.toMatchObject({ code: "paused" });
   await expect(work.take("whatsapp", { id: "new", event: "x" })).rejects.toMatchObject({ code: "not-open" });
@@ -151,11 +151,11 @@ test("a paused source keeps its pause and takes nothing new", async () => {
 test.each([["an event filter", { eventTypes: ["other"] }], ["a payload filter", { payloadFilter: { a: "b" } }], ["a post instead of a run", { delivery: "post" }], ["a room", { groupId: "g" }], ["a cloud run", { runOn: "cloud" }],
   ["one conversation", { sameConversation: true }], ["another bot", { botId: "b1" }], ["other words", { prompt: "Do something else." }], ["another limit", { maxPendingRuns: 1 }]])("a source somebody gave %s hands nothing over until it is opened again", async (_what, patch) => {
   const { work, w, again } = start();
-  work.open("github", open);
+  await work.open("github", open);
   Object.assign(w.hooks[0]!, patch);
   for (const at of [work, again().work]) await expect(at.take("github", event)).rejects.toMatchObject({ code: "changed", status: 409 });
   expect(w.told).toEqual([]);
-  work.open("github", open);
+  await work.open("github", open);
   expect(await work.take("github", event)).toMatchObject({ duplicate: false, work: { state: "queued" } });
   expect(w.hooks).toHaveLength(1);
 });
@@ -163,23 +163,34 @@ test.each([["an event filter", { eventTypes: ["other"] }], ["a payload filter", 
 test("a code route is left alone and a new source made; an unknown webhook of the same name is nobody's source", async () => {
   const { work, w } = start({ hooks: [{ id: "h1", name: "Lazurio: github", botId: "b1", enabled: true, endpointId: "e0", prompt: "Mine." } as WebhookTrigger] });
   await expect(work.take("github", event)).rejects.toMatchObject({ code: "not-open" });
-  work.open("github", open);
+  await work.open("github", open);
   expect(w.hooks.map((hook) => [hook.id, hook.botId, hook.prompt])).toEqual([["h1", "b1", "Mine."], ["h2", "ada", "Review."]]);
   Object.assign(w.hooks[1]!, { automationId: "code" });
   await expect(work.take("github", event)).rejects.toMatchObject({ code: "changed" });
-  work.open("github", open);
+  await work.open("github", open);
   expect(w.hooks).toHaveLength(3);
 });
 
 test.each([["was ignored", { duplicate: false, ignored: true }], ["was only looked at", { duplicate: false, captured: true }], ["went to another run", { duplicate: false, runId: "other" }]])("an event that %s is no work taken", async (_what, answer) => {
   const { work } = start({ receive: () => ({ deliveryId: ID, ...answer }) });
-  work.open("github", open);
+  await work.open("github", open);
   await expect(work.take("github", event)).rejects.toMatchObject({ status: 409, code: "changed" });
   expect(work.list("github", null)).toEqual([]);
 });
 
-test("the bot is found by its id or its one name", () => {
+test("the bot is found by its id or its one name", async () => {
   const { work } = start();
-  expect(work.open("github", { bot: "ADA", instructions: " Review. " })).toEqual({ bot: { id: "ada", name: "Ada" }, paused: false });
-  for (const [bot, code] of [["bob", "bot-ambiguous"], ["Old", "bot-missing"], ["nobody", "bot-missing"]]) expect(() => work.open("github", { bot, instructions: "x" })).toThrow(expect.objectContaining({ code }));
+  expect(await work.open("github", { bot: "ADA", instructions: " Review. " })).toEqual({ bot: { id: "ada", name: "Ada" }, paused: false });
+  for (const [bot, code] of [["bob", "bot-ambiguous"], ["Old", "bot-missing"], ["nobody", "bot-missing"]]) await expect(work.open("github", { bot, instructions: "x" })).rejects.toMatchObject({ code });
+});
+
+test("opening a source tells whether the bot's AI is signed in, and nothing where nobody can say", async () => {
+  const { work, w } = start();
+  const at = async (snapshot: { state: string; authenticated?: boolean; unverified?: boolean }, instanceId = "claude") => { w.engines = [{ instanceId, snapshot }]; return (await work.open("github", open)).ai; };
+  expect(await at({ state: "available", authenticated: true })).toBe("ready");
+  expect(await at({ state: "available" })).toBe("ready");
+  expect(await at({ state: "available", authenticated: false })).toBe("signed-out");
+  expect(await at({ state: "available", authenticated: false, unverified: true })).toBeUndefined();
+  expect(await at({ state: "unavailable", authenticated: false })).toBeUndefined();
+  expect(await at({ state: "available", authenticated: false }, "codex")).toBeUndefined();
 });
