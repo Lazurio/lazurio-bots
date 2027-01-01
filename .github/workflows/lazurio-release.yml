@@ -6,7 +6,7 @@ name: Lazurio Bots release
 #   the tag bots-v<version> and publishes an immutable GitHub pre-release that is never the latest.
 # - stable: builds nothing. Checks the published pre-release and its archive, waits for another approval, then marks that same release as
 #   stable and latest.
-# Nothing is ever overwritten. How to release, and what has to be set once: lazurio/release/README.md. The same shape as Lazurio Chat's.
+# Nothing is ever overwritten. How to release, and what has to be set once: lazurio/releasing/README.md. The same shape as Lazurio Chat's.
 
 on:
   workflow_dispatch:
@@ -182,7 +182,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           pnpm install --frozen-lockfile
-          bash lazurio/release/archive.sh "$VERSION" release-archive
+          bash lazurio/releasing/archive.sh "$VERSION" release-archive
           digest=$(sha256sum "release-archive/$ASSET" | cut -d' ' -f1)
           bytes=$(stat -c %s "release-archive/$ASSET")
           echo "sha256=$digest" >> "$GITHUB_OUTPUT"
