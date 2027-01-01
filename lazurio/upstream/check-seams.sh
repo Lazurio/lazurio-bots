@@ -9,7 +9,7 @@ bad=0
 fail() { echo "check-seams: $*" >&2; bad=1; }
 while IFS=$'\t' read -r status path; do
   case "$status" in
-    A) case "$path" in lazurio/*|*/lazurio/*|*/lazurio-*|.github/workflows/lazurio-*|LAZURIO.md|UPSTREAM.md) ;; *) fail "$path is new and not in a Lazurio folder" ;; esac ;;
+    A) case "$path" in lazurio/*|*/lazurio/*|*/lazurio-*|.github/workflows/lazurio-*|.github/README.md|LAZURIO.md|UPSTREAM.md) ;; *) fail "$path is new and not in a Lazurio folder" ;; esac ;;
     M) allowed=$(awk -F'\t' -v p="$path" '$1 == p { print $2 }' "$seams")
        if [ -z "$allowed" ]; then fail "$path of upstream is changed and not in $seams"; continue; fi
        added=$(git diff --numstat "$base" -- "$path" | cut -f1)
