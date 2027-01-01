@@ -151,7 +151,7 @@ export function createArchive(deps: ArchiveDeps) {
       copied.set(bot.id, [...waiting, task.threadId]);
       if (waiting.length + 1 >= BATCH) await removal(bot.id);
     }
-    for (const botId of [...copied.keys()]) await removal(botId);
+    for (const botId of copied.keys()) await removal(botId);
     status.live = live();
     if (status.live > limit) Object.assign(status, { over: status.live - limit, kept }); else { delete status.over; delete status.kept; }
     return status;
