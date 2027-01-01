@@ -11424,7 +11424,7 @@ function persistMcpServers(next: Record<string, unknown>): void {
   persistMcpServerList(cfg, next, saveConfig, (name) => clearMcpBotGrants(name, store.bots, (id, patch) => store.patchBot(id, patch)));
 }
 
-import { lazurioEngines, lazurioOwnsEngines } from "./lazurio/layer.ts"; import { lazurioBrowser } from "./lazurio/browser.ts"; import { lazurioHandoffs } from "./lazurio/handoffs.ts"; import { lazurioWork } from "./lazurio/work.ts"; import { workHeard } from "./lazurio/work-heard.ts"; import { lazurioArchive } from "./lazurio/archive-host.ts"; async function describeInstances() {
+import { lazurioEngines, lazurioOwnsEngines } from "./lazurio/layer.ts"; import { lazurioBrowser } from "./lazurio/browser.ts"; import { lazurioHandoffs } from "./lazurio/handoffs.ts"; import { lazurioWork } from "./lazurio/work.ts"; import { workHeard } from "./lazurio/work-heard.ts"; import { lazurioArchive } from "./lazurio/archive-host.ts"; import { lazurioRecall } from "./lazurio/archive-recall.ts"; async function describeInstances() {
   const configs = providerConfigs();
   void retryComputerEngineMove();
   const read = testedAi.read(), engines = selectableInstances(await registry.describe({ known: true, reuse: { ms: ENGINE_LIST_REUSE_MS, changed: () => broadcast({ kind: "config", ...configStatus() }) } }));
@@ -13057,7 +13057,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         canCommit: () => internalCapabilityIsActive(internalCapability),
         teamSetupRequests,
         appendDecision: (row) => appendDecision(DATA_DIR, row),
-      }), createInternalSessionHistoryRoutes({
+      }), lazurioRecall(createInternalSessionHistoryRoutes)({
         fromThreadId: internalCapability.threadId,
         bot: (id) => { const bot = store.bot(id); return bot && !builtInMemoryOn(bot, internalCapability.threadId) ? { ...bot, memoryEnabled: false } : bot; },
         connectorThread,

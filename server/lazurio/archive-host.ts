@@ -14,6 +14,7 @@ import type { TaskRecord } from "../store.ts";
 import { memoryHomeThread } from "../main-thread.ts";
 import { readCopy } from "./archive-copy.ts";
 import { ARCHIVE_FOLDER } from "./archive-files.ts";
+import { archiveReadBy } from "./archive-recall.ts";
 import { ARCHIVE_LIMIT, createArchive } from "./archive.ts";
 import { listenToRuns, workLeaves } from "./work-heard.ts";
 
@@ -52,6 +53,7 @@ export function lazurioArchive(deps: ArchiveHostDeps): RouteHandler {
     waits: (threadId) => deps.waits().some((wait) => wait.threadId === threadId) || chatFollowups().some((line) => line.threadId === threadId && line.status !== "cancelled"),
     busy: deps.busy, remove: (botId, threadIds) => { deps.deleteTasks(botId, threadIds); },
   });
+  archiveReadBy(archive);
   // What it cannot write must not stop the run.
   listenToRuns("archive", (run) => { try { archive.heard(run); } catch (error) { console.error(`[lazurio-archive] the start of ${run.id} could not be written, so its conversation stays live`, error); } });
   const look = async () => {

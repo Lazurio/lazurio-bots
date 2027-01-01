@@ -17,7 +17,7 @@ server/drivers/agents-catalog.ts	2	bots are offered no tool that is off (server/
 server/headless/connect.ts	2	a sign-in is made only on the server of this data folder (server/lazurio/own-server.ts)
 server/headless/main.ts	2	the help leaves out what is off (server/lazurio/cli.ts)
 server/helper-words.ts	3	what the main bot says first (server/lazurio/layer.ts)
-server/index.ts	6	engines run on the Environment's sign-ins (server/lazurio/layer.ts), a bot's tabs in its browser (server/lazurio/browser.ts), a step handed to the person there (server/lazurio/handoffs.ts), work another service hands over (server/lazurio/work.ts)
+server/index.ts	7	engines run on the Environment's sign-ins (server/lazurio/layer.ts), a bot's tabs in its browser (server/lazurio/browser.ts), a step handed to the person there (server/lazurio/handoffs.ts), work another service hands over (server/lazurio/work.ts)
 server/managed-policy.ts	2	upstream's own policy, held from the start (server/lazurio/layer.ts)
 server/openmausbot.ts	2	a command that is off is refused (server/lazurio/cli.ts)
 server/page-chrome.ts	2	no headless Chrome of its own to check a page in (server/lazurio/page-check.ts)
