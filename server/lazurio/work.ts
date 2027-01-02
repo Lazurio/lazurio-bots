@@ -12,7 +12,9 @@ import { PASS, type RouteHandler } from "../routes/table.ts";
 import type { WebhookEvent, WebhookReceiveResult, WebhookTrigger } from "../webhooks.ts";
 import { ROUTINE_TURN_GONE } from "../routine-occurrences.ts";
 import { keepWhatLeaves, listenToRuns } from "./work-heard.ts";
-import { keptRun, openRecord, type Entry, type Source } from "./work-record.ts";
+import { keptRun, openRecord, type Entry, type KeptRun, type Source } from "./work-record.ts";
+import { traces, type WorkTrace } from "./work-trace.ts";
+import type { RuntimeEvent } from "../../shared/runtime-events.ts";
 
 export const WORK_CONTRACT = 1;
 const BASE = "/api/lazurio/work", SOURCE = /^\/api\/lazurio\/work\/([a-z][a-z0-9-]{0,39})(\/stop)?$/u;
@@ -48,6 +50,8 @@ export interface WorkView {
   result?: { kind: string; url?: string };
   /** The end of the bot's last message. */
   report?: string;
+  /** What the ended run did, where the source asked for it and Bots heard all of it (work-trace.ts). */
+  trace?: WorkTrace;
 }
 
 interface TreeRow { id: string; parentId?: string; status: string; createdAt: number; startedAt?: number; lastActivityAt?: number; assignee: { destination: { threadId: string; groupId?: string } } }
@@ -73,7 +77,9 @@ export interface WorkDeps {
   lastMessage(threadId: string, botId: string): string | undefined;
   /** Refuses while a backup or a restore owns the data; the returned function lets it go. */
   claim(): () => void;
-  observe(listener: (event: { threadId: string }) => void): unknown;
+  observe(listener: (event: RuntimeEvent) => void): unknown;
+  /** The folder a conversation of the bot works in, once it began. */
+  folderOf(botId: string, threadId: string): string | null | undefined;
   now?: () => number;
 }
 
@@ -105,6 +111,7 @@ export function causeOf(run: Pick<RoutineRun, "status" | "retried" | "error" | "
 const refuse = (status: number, code: string, error: string): never => { throw Object.assign(new Error(error), { status, code }); };
 const text = (value: unknown, name: string, max: number): string => typeof value === "string" && value.trim() && value.length <= max ? value : refuse(400, "invalid", `${name} must be a text of 1 to ${max} characters`);
 
+const begun = (run: KeptRun): boolean => run.startedAt !== undefined || run.threadId !== undefined || run.retried !== undefined;
 const PLAIN = { eventTypes: [], payloadFilter: null, groupId: null, delivery: "run", runOn: "maus", sameConversation: false } as const;
 /** Every event of this webhook becomes one run of the bot the service named, with the words it gave. */
 const fits = (hook: WebhookTrigger, source: Source): boolean => hook.botId === source.botId && hook.prompt === source.prompt && hook.maxPendingRuns === source.maxPendingRuns &&
@@ -116,7 +123,13 @@ function earlierWebhook(file: string): string | undefined {
 
 export function createWork(deps: WorkDeps) {
   const now = deps.now ?? Date.now, seen = new Map<string, number>(), record = openRecord(deps.dataDir);
-  deps.observe(({ threadId }) => {
+  const trace = traces({
+    now, folderOf: (run, threadId) => deps.folderOf(record.ofRun(run)?.botId ?? "", threadId) ?? undefined,
+    *wanted() { for (const { source, run } of record.all()) if (record.source(source)?.trace && !ENDED.has(run.status)) yield { run: run.id, threadId: deps.routines().runById(run.id)?.threadId ?? run.threadId }; },
+  });
+  deps.observe((event) => {
+    const { threadId } = event;
+    trace.hear(event);
     seen.delete(threadId);
     seen.set(threadId, now());
     if (seen.size > THREADS_MAX) seen.delete(seen.keys().next().value!);
@@ -137,7 +150,14 @@ export function createWork(deps: WorkDeps) {
     return next;
   };
 
-  const hear = (run: RoutineRun) => { const entry = record.ofRun(run.id); if (entry) record.note({ ...entry, run: keptRun(run) }); };
+  const hear = (run: RoutineRun) => {
+    const entry = record.ofRun(run.id);
+    if (!entry) return;
+    record.note({ ...entry, run: keptRun(run) });
+    if (ENDED.has(run.status)) trace.ended(run.id); else trace.going(run.id);
+  };
+  // What it did before this server started, nobody heard.
+  for (const { run } of record.all()) if (!ENDED.has(run.status) && begun(run)) trace.missed(run.id);
   listenToRuns("work", hear);
   // Work an older MausBot had begun goes on here after the move, so the service has to find it, or it would hand all of it over again.
   for (const [source, file] of Object.entries(EARLIER)) {
@@ -160,12 +180,12 @@ export function createWork(deps: WorkDeps) {
     const state = run.status === "queued" ? "queued" : !ended ? run.status === "waiting" ? "waiting" : "running" : live.length ? "held" : "ended";
     const progress = [run.threadId && seen.get(run.threadId), ...rows.flatMap((row) => [row.lastActivityAt ?? row.startedAt ?? row.createdAt, seen.get(row.assignee.destination.threadId)])].filter((at): at is number => typeof at === "number");
     const waitsFor = state === "ended" || state === "queued" ? undefined : run.asked || live.some((row) => row.status === "needs_input") ? "person" : live.length ? "team" : undefined;
-    const cause = causeOf(run, said), result = ended ? resultOf(said) : undefined;
+    const cause = causeOf(run, said), result = ended ? resultOf(said) : undefined, traced = ended && record.source(entry.source)?.trace ? trace.of(run.id) : undefined;
     return {
       id: entry.id, run: run.id, state, retries: run.status === "queued" && run.retried !== undefined, createdAt: run.createdAt,
       ...(waitsFor ? { waitsFor } : {}), ...(state === "ended" ? { outcome: run.status as "completed" } : {}), ...(cause ? { cause } : {}),
       ...(run.status === "queued" && run.retryAt ? { retryAt: run.retryAt } : {}), ...(run.startedAt ? { startedAt: run.startedAt } : {}), ...(ended && run.finishedAt ? { finishedAt: run.finishedAt } : {}), ...(entry.endedAt ? { endedAt: entry.endedAt } : {}),
-      ...(progress.length ? { progressAt: Math.max(...progress) } : {}), ...(result ? { result } : {}), ...(ended && said ? { report: said.slice(-REPORT_MAX) } : {}),
+      ...(progress.length ? { progressAt: Math.max(...progress) } : {}), ...(result ? { result } : {}), ...(ended && said ? { report: said.slice(-REPORT_MAX) } : {}), ...(traced ? { trace: traced } : {}),
     };
   };
 
@@ -199,8 +219,10 @@ export function createWork(deps: WorkDeps) {
       // One of upstream's code routes can be made into nothing else, so it is left alone.
       const held = hookOf(source), door = held?.automationId ? undefined : held;
       const hook = door && fits(door, { ...wanted, webhookId: door.id }) ? door : door ? deps.webhooks.update(door.id, { ...PLAIN, eventTypes: [], ...wanted })! : deps.webhooks.create({ name: `Lazurio: ${source}`, ...wanted }).webhook;
-      const opened: Source = { webhookId: hook.id, ...wanted };
+      const opened: Source = { webhookId: hook.id, ...wanted, ...(body.trace === true ? { trace: true } : {}) };
       if (!fits(hook, opened)) refuse(500, "failed", "the source could not be set as the service wants it");
+      // Turned on or off in the middle of a run: a part of it is unheard either way.
+      if (opened.trace !== record.source(source)?.trace) for (const entry of record.all()) if (entry.source === source && !ENDED.has(entry.run.status) && begun(entry.run)) trace.missed(entry.run.id);
       record.open(source, opened);
       const ai = await aiOf(bot.id);
       return { bot: { id: bot.id, name: bot.name }, paused: !hook.enabled, ...(ai ? { ai } : {}) };
