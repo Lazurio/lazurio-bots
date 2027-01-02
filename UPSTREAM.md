@@ -13,6 +13,8 @@ The branch `upstream` holds one commit per release we took: the release's own tr
 - At least one a week, the newest stable one (`vX.Y.Z`). Sooner when it fixes a security or data problem, brings something our
   bots need, or its owner asks for it.
 - A release we skip is contained in the next one we take.
+- Nobody has to look for a release: `lazurio-upstream.yml` asks every hour and keeps one open issue, label `upstream-release`, until
+  `main` has caught up (`lazurio/upstream/news.sh`). It says when the notes speak of security or data.
 - The aim is about three hours from the publication of a chosen release until it is in our code, runs in our own Organizations
   and is ready for customers. Customers get it on Saturday, or at once when the owner says so for that version.
 - Building the layer and adding features of our own may take longer and do not count. What keeps a takeover short is how our

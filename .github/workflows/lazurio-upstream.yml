@@ -1,0 +1,23 @@
+name: Lazurio upstream news
+
+# Every hour: is there a stable release of OpenMausBot newer than the one main stands on? Then one issue says so, once, and it
+# closes itself when main has caught up. Nothing is taken by itself. What to do with it: UPSTREAM.md, "Which release".
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 * * * *"
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: lazurio-upstream
+jobs:
+  news:
+    if: github.repository == 'Lazurio/lazurio-bots'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: lazurio/upstream/news.sh
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
