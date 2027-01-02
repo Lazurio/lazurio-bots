@@ -12,6 +12,8 @@ git diff --quiet -- "$switch" || { echo "suite: $switch is changed already" >&2;
 trap 'git checkout -q -- "$switch"; rm -rf "$reports"' EXIT
 sed -i 's/^export const LAYER = true;$/export const LAYER = false;/' "$switch"
 grep -q "LAYER = false" "$switch" || { echo "suite: the switch in $switch was not found" >&2; exit 2; }
+# Upstream's test of its cloud's edge looks for Caddy on the PATH, then starts it with a shorter one. By its full path it runs anywhere.
+if [ -z "${OMB_CADDY_BIN:-}" ] && caddy=$(command -v caddy); then export OMB_CADDY_BIN=$caddy; fi
 # Our own tests expect the layer on; lazurio-ci.yml runs them.
 run() { npx vitest run "${@:2}" --exclude "**/lazurio/**" --exclude "**/lazurio-pages.test.ts" --reporter=default --reporter=json --outputFile.json="$reports/$1.json" || true; }
 case ${1:?a shard such as 1/8, all/8, or test files} in
