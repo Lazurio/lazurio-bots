@@ -54,5 +54,6 @@ The time of every step is in `lazurio/upstream/takeovers/<tag>.tsv`.
 | v0.1.225 | `4b25f5d8e75c286ad26fe2f82a00dc2bf3f90918` | `b16b5238ca183c103c0fdcae2bddd156fb1b2988` | `7b328bb1634d5709e143705e8dac33393bd0719b` |
 | v0.1.226 | `90645468b4f7fb8d8de7063c627cb24a3ad85e4d` | `6acd778f2eeb98a9725460fe3bcbacc0d529645d` | `8c2605437b8ca1e28f29d5bbfffd692476782c1a` |
 | v0.1.227 | `a6c317255752dfa7b26afc0cee4181f9a2c8a012` | `270a73a28fd20a1461acb4b152be7544bb96062b` | `c98f0e09cb70759dc19a42714918db13c1cebaa6` |
+| v0.1.228 | `4006b1e0b53e48788fea9514747456744e2a345e` | `3d10537ae4d4604e25bd6acc8e5b0823493481c6` | `24bd795811af0d3c3dc728a8af5541795365ce68` |
 
 Anyone can repeat an import with `lazurio/upstream/import.sh <tag>` in an empty clone and compare the tree.
