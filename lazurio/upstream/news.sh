@@ -41,8 +41,9 @@ $hint
 
 Take it with \`lazurio/upstream/take.sh $latest\`, or leave it for the next one (\`UPSTREAM.md\`, \"Which release\"). This issue closes itself once \`main\` stands on upstream's latest release."
 if [ -n "${number:-}" ]; then
-  say issue edit "$number" --title "$now"
+  # The title says that it is done, so it comes last: what fails before it is told again in an hour, never left out.
   say issue comment "$number" --body "$text"
+  say issue edit "$number" --title "$now" --body "$text"
 else
   say label create "$label" --force --color 1D76DB --description "Upstream has a release we have not taken"
   say issue create --title "$now" --label "$label" --body "$text"
