@@ -16,7 +16,7 @@ const runSchema = z.object({
 });
 /** `endedAt`: when all of it, what the run handed on too, was first seen to be over. */
 const entrySchema = z.object({ source: z.string(), id: z.string(), botId: z.string(), run: runSchema, endedAt: z.number().optional() });
-const sourceSchema = z.object({ webhookId: z.string(), botId: z.string(), prompt: z.string(), maxPendingRuns: z.number() });
+const sourceSchema = z.object({ webhookId: z.string(), botId: z.string(), prompt: z.string(), maxPendingRuns: z.number(), trace: z.literal(true).optional() });
 export type KeptRun = z.infer<typeof runSchema>;
 export type Entry = z.infer<typeof entrySchema>;
 /** A source as the service last opened it: a webhook that differs was changed by somebody else. */

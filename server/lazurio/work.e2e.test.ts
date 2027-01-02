@@ -61,6 +61,15 @@ describe.skipIf(process.platform === "win32")("work of another service", () => {
     expect(await ask("POST", "/github", event)).toMatchObject({ status: 200, body: { duplicate: true, work: { run: ended.run, state: "ended" } } });
   }, 120_000);
 
+  it("is told with what it did, when its service asks", async () => {
+    await fresh("subagents");
+    await ask("PUT", "/github", { ...source, trace: true });
+    await ask("POST", "/github", event);
+    const ended = await until(async () => { const work = await only(); return work?.state === "ended" ? work : null; }, "the work never ended");
+    expect(ended.trace).toMatchObject({ engine: "claudeAgent", said: "Parent answer.", folder: expect.stringContaining(home), tools: [{ name: "Agent", partial: true }, { name: "Task" }] });
+    expect(JSON.stringify(ended)).not.toContain("sk-ant-");
+  }, 120_000);
+
   it("is still known when upstream dropped its run, and a source somebody changed starts nothing", async () => {
     await fresh();
     await ask("PUT", "/github", source);

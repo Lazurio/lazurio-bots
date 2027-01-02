@@ -9,7 +9,7 @@ Contract 1 of `server/lazurio/work.ts`: how another service of the same Environm
 | Request | Answer |
 | --- | --- |
 | `GET /api/lazurio/work` | `{contract, startedAt}`. A real answer of the running server, for watching it from outside. |
-| `PUT /api/lazurio/work/<source>` `{bot, instructions, maxPending?}` | `{bot: {id, name}, paused, ai?}`. Opens the source, or sets it again exactly as asked, whatever somebody changed on it. Only a pause stays. `bot` is an id or an exact name. |
+| `PUT /api/lazurio/work/<source>` `{bot, instructions, maxPending?, trace?}` | `{bot: {id, name}, paused, ai?}`. Opens the source, or sets it again exactly as asked, whatever somebody changed on it. Only a pause stays. `bot` is an id or an exact name. |
 | `POST /api/lazurio/work/<source>` `{id, event, payload}` | 201 `{duplicate: false, work}`, or 200 `{duplicate: true, work}` |
 | `GET /api/lazurio/work/<source>[?id=…]` | `{work: […]}`, newest first |
 | `POST /api/lazurio/work/<source>/stop` `{id, reason}` | `{work}`; also ends what the work handed on |
@@ -33,6 +33,15 @@ Contract 1 of `server/lazurio/work.ts`: how another service of the same Environm
 - `result`: `{kind, url?}` from the last line of the bot's last message, `LAZURIO-RESULT <kind> <https address>`. It is the bot's claim; the service checks it. The instructions name the kinds.
 - `finishedAt`: when the run ended. `endedAt`: when all of it, what it handed on too, was first seen to be over.
 - `report`: the end of that message, at most 4,000 characters. It may hold anything: never put it on a public page.
+
+**Checking what a run did.** A service that must know it before it uses the bot's words, such as one that sends them to a person, opens its source with `trace: true`. Once the run has ended, its work then also carries `trace`:
+
+- `engine`: the engine as it names itself (`claudeAgent`, `codex`), or `mixed` when more than one ran it. Which engines report every call is for the service to know.
+- `tools`: every call in its order, `{name, command?, input?, partial?}`. `input` is the engine's masked preview; with `partial` something in it or in `command` was masked, left out or cut. What a helper the bot started did is not in it, only the call that started it.
+- `folder`: the folder the run worked in, where it is known.
+- `said`: the bot's last message in the run, whole; missing above 20,000 characters or when it said nothing. Unlike `report`, nothing written there after the run gets in.
+
+It covers the run from its first start, or it is not there: after a restart of Bots in the middle of the run or after it, with more than 500 calls, and an hour after the end. **No `trace` means nobody can vouch for the run.** It may hold anything, is never written to the disk here, and the service should not write it either.
 
 An id that is not in the list is unknown here: never taken, or ended more than seven days ago.
 

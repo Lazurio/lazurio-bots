@@ -58,7 +58,7 @@ type World = { engines: Array<{ instanceId: string; snapshot: { state: string; a
 /** Bots as the service meets it; `again` is the same data after a restart. */
 function start(world: Partial<World> = {}, dataDir = mkdtempSync(join(tmpdir(), "lazurio-work-"))) {
   if (!folders.includes(dataDir)) folders.push(dataDir);
-  const listeners: Array<(event: { threadId: string }) => void> = [], w: World = Object.assign({ engines: [], runs: [], rows: [], hooks: [], told: [], now: 7_000, said: "Reviewed.\nLAZURIO-RESULT approved https://github.com/acme/app/pull/1",
+  const listeners: Array<(event: object) => void> = [], w: World = Object.assign({ engines: [], runs: [], rows: [], hooks: [], told: [], now: 7_000, said: "Reviewed.\nLAZURIO-RESULT approved https://github.com/acme/app/pull/1",
     receive: (event: { deliveryId?: string }) => { const made = run({ deliveryId: event.deliveryId, status: "queued", startedAt: undefined, threadId: undefined, createdAt: w.now }); w.runs.push(made); w.told.push("receive"); return { runId: made.id, duplicate: false, deliveryId: event.deliveryId }; } }, world);
   const deps = {
     dataDir, engineOf: () => "claude", engines: async () => w.engines,
@@ -67,10 +67,10 @@ function start(world: Partial<World> = {}, dataDir = mkdtempSync(join(tmpdir(), 
     routines: () => ({ runById: (id: string) => w.runs.find((one) => one.id === id), listRuns: () => w.runs, cancelRun: async (id: string) => { w.told.push(`run ${id}`); const at = w.runs.find((one) => one.id === id); if (at) { Object.assign(at, { status: "cancelled", finishedAt: 9_000 }); workHeard({ kind: "routine.run", run: at }); } } }),
     coordinator: { job: () => ({ rows: w.rows }), cancelDirect: (thread: string) => { w.told.push(`direct ${thread}`); }, cancelRoom: (group: string, thread: string) => { w.told.push(`room ${group} ${thread}`); } },
     bots: () => [{ id: "ada", name: "Ada" }, { id: "b1", name: "Bob" }, { id: "b2", name: "bob" }, { id: "old", name: "Old", hidden: true }],
-    lastMessage: () => w.said, claim: () => () => {}, observe: (listener: never) => listeners.push(listener), now: () => w.now,
+    lastMessage: () => w.said, folderOf: (_bot: string, thread: string) => `/work/${thread}`, claim: () => () => {}, observe: (listener: never) => listeners.push(listener), now: () => w.now,
   } as unknown as WorkDeps;
   const work = createWork(deps);
-  return { work, w, dataDir, event: (threadId: string) => { for (const listener of listeners) listener({ threadId }); }, again: () => start(w, dataDir),
+  return { work, w, dataDir, event: (threadId: string, more: object = {}) => { for (const listener of listeners) listener({ threadId, provider: "claudeAgent", type: "content.delta", ...more }); }, again: () => start(w, dataDir),
     /** The run changes, and upstream may drop it in the same moment. */
     turn: (more: Partial<RoutineRun>, dropped = false) => { const at = Object.assign(w.runs[0]!, more); if (dropped) w.runs.length = 0; workHeard({ kind: "routine.run", run: at }); } };
 }
@@ -220,4 +220,60 @@ test("what its bot said last is still told once the conversation went into the a
   w.said = undefined as never; w.rows = []; w.runs.length = 0;
   expect(work.list("github", ID)[0]).toMatchObject({ state: "ended", outcome: "completed", result: { kind: "approved" } });
   expect(again().work.list("github", ID)[0]).toMatchObject({ result: { kind: "approved" }, report: expect.stringContaining("Reviewed.") });
+});
+
+const starts = { type: "turn.started" }, call = (itemId: string, title: string, more: object = {}) => ({ type: "item.started", itemType: "tool", itemId, title, ...more }), says = (text: string) => ({ type: "item.completed", itemType: "assistant_text", text });
+/** A source that asks for the trace, and its work at the moment its run has a conversation but no turn yet. */
+async function traced(world: Partial<World> = {}) { const at = start(world); await at.work.open("github", { ...open, trace: true }); await at.work.take("github", event); at.turn({ status: "running", startedAt: 2_000, threadId: "t1" }); return at; }
+const end = { status: "completed", finishedAt: 5_000 } as const;
+
+test("a service that asks is told what the run did, whole and only once it ended", async () => {
+  const at = await traced();
+  at.event("t1", starts);
+  at.event("t1", call("a", "Read", { input: '{"file_path":"/work/notes.md"}' }));
+  at.event("t1", call("b", "Bash", { summary: "gh pr list", input: '{"command":"gh pr list [redacted]"}' }));
+  at.event("t1", { ...call("b", ""), type: "item.updated", summary: "gh pr view 1" });
+  at.event("t2", call("c", "Write"));
+  at.event("t1", says("First.")); at.event("t1", says('{"action":"none"}'));
+  at.event("t1", { ...says("An error of the program"), synthetic: true });
+  expect(at.work.list("github", ID)[0]).not.toHaveProperty("trace");
+  at.turn(end);
+  // What a person writes there later is not the run's.
+  at.event("t1", starts); at.event("t1", call("d", "Write")); at.event("t1", says("Something else."));
+  expect(at.work.list("github", ID)[0]!.trace).toEqual({ engine: "claudeAgent", folder: "/work/t1", said: '{"action":"none"}',
+    tools: [{ name: "Read", input: '{"file_path":"/work/notes.md"}' }, { name: "Bash", command: "gh pr view 1", input: '{"command":"gh pr list [redacted]"}', partial: true }] });
+  // Nothing of it is on the disk, so after a restart nobody can vouch for the run any more.
+  expect(at.again().work.list("github", ID)[0]).not.toHaveProperty("trace");
+});
+
+test("a source that did not ask is told nothing more", async () => {
+  const at = await taken();
+  at.event("t1", starts); at.event("t1", call("a", "Read")); at.turn(end);
+  expect(at.work.list("github", ID)[0]).not.toHaveProperty("trace");
+});
+
+test("a run whose beginning nobody heard has no trace, and one Bots started again elsewhere has both parts", async () => {
+  const late = await traced();
+  late.event("t1", call("a", "Bash")); late.event("t1", starts); late.event("t1", call("b", "Read")); late.turn(end);
+  expect(late.work.list("github", ID)[0]).not.toHaveProperty("trace");
+  // The server started again in the middle: the run goes on, its first part is unknown.
+  const cut = await traced();
+  cut.event("t1", starts); cut.event("t1", call("a", "Bash"));
+  const after = cut.again();
+  after.turn({ status: "queued", retried: "restarted" }); after.turn({ status: "running", threadId: "t3" });
+  after.event("t3", starts); after.event("t3", call("b", "Read")); after.turn(end);
+  expect(after.work.list("github", ID)[0]).not.toHaveProperty("trace");
+  const again = await traced();
+  again.event("t1", starts); again.event("t1", call("a", "Bash"));
+  again.turn({ status: "queued", retried: "provider" }); again.turn({ status: "running", threadId: "t3" });
+  again.event("t3", { ...starts, provider: "codex" }); again.event("t3", call("b", "Read")); again.turn(end);
+  expect(again.work.list("github", ID)[0]!.trace).toMatchObject({ engine: "mixed", tools: [{ name: "Bash" }, { name: "Read" }] });
+});
+
+test("a trace that would grow without end is none", async () => {
+  const at = await traced();
+  at.event("t1", starts);
+  for (let n = 0; n < 501; n++) at.event("t1", call(`c${n}`, "Read"));
+  at.event("t1", starts); at.turn(end);
+  expect(at.work.list("github", ID)[0]).not.toHaveProperty("trace");
 });
