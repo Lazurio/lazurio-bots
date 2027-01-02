@@ -12,7 +12,7 @@ import { PASS, type RouteHandler } from "../routes/table.ts";
 import type { WebhookEvent, WebhookReceiveResult, WebhookTrigger } from "../webhooks.ts";
 import { ROUTINE_TURN_GONE } from "../routine-occurrences.ts";
 import { keepWhatLeaves, listenToRuns } from "./work-heard.ts";
-import { keptRun, openRecord, type Entry, type Source } from "./work-record.ts";
+import { keptRun, openRecord, type Entry, type KeptRun, type Source } from "./work-record.ts";
 import { traces, type WorkTrace } from "./work-trace.ts";
 import type { RuntimeEvent } from "../../shared/runtime-events.ts";
 
@@ -111,6 +111,7 @@ export function causeOf(run: Pick<RoutineRun, "status" | "retried" | "error" | "
 const refuse = (status: number, code: string, error: string): never => { throw Object.assign(new Error(error), { status, code }); };
 const text = (value: unknown, name: string, max: number): string => typeof value === "string" && value.trim() && value.length <= max ? value : refuse(400, "invalid", `${name} must be a text of 1 to ${max} characters`);
 
+const begun = (run: KeptRun): boolean => run.startedAt !== undefined || run.threadId !== undefined || run.retried !== undefined;
 const PLAIN = { eventTypes: [], payloadFilter: null, groupId: null, delivery: "run", runOn: "maus", sameConversation: false } as const;
 /** Every event of this webhook becomes one run of the bot the service named, with the words it gave. */
 const fits = (hook: WebhookTrigger, source: Source): boolean => hook.botId === source.botId && hook.prompt === source.prompt && hook.maxPendingRuns === source.maxPendingRuns &&
@@ -156,7 +157,7 @@ export function createWork(deps: WorkDeps) {
     if (ENDED.has(run.status)) trace.ended(run.id); else trace.going(run.id);
   };
   // What it did before this server started, nobody heard.
-  for (const { run } of record.all()) if (!ENDED.has(run.status) && (run.startedAt !== undefined || run.threadId !== undefined || run.retried !== undefined)) trace.missed(run.id);
+  for (const { run } of record.all()) if (!ENDED.has(run.status) && begun(run)) trace.missed(run.id);
   listenToRuns("work", hear);
   // Work an older MausBot had begun goes on here after the move, so the service has to find it, or it would hand all of it over again.
   for (const [source, file] of Object.entries(EARLIER)) {
@@ -220,6 +221,8 @@ export function createWork(deps: WorkDeps) {
       const hook = door && fits(door, { ...wanted, webhookId: door.id }) ? door : door ? deps.webhooks.update(door.id, { ...PLAIN, eventTypes: [], ...wanted })! : deps.webhooks.create({ name: `Lazurio: ${source}`, ...wanted }).webhook;
       const opened: Source = { webhookId: hook.id, ...wanted, ...(body.trace === true ? { trace: true } : {}) };
       if (!fits(hook, opened)) refuse(500, "failed", "the source could not be set as the service wants it");
+      // What its runs on their way did until now, nobody heard.
+      if (opened.trace && !record.source(source)?.trace) for (const entry of record.all()) if (entry.source === source && !ENDED.has(entry.run.status) && begun(entry.run)) trace.missed(entry.run.id);
       record.open(source, opened);
       const ai = await aiOf(bot.id);
       return { bot: { id: bot.id, name: bot.name }, paused: !hook.enabled, ...(ai ? { ai } : {}) };

@@ -3,7 +3,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { ROUTINE_TURN_GONE } from "../routine-occurrences.ts";
 import type { RoutineRun } from "../routines.ts";
 import type { WebhookTrigger } from "../webhooks.ts";
@@ -268,6 +268,45 @@ test("a run whose beginning nobody heard has no trace, and one Bots started agai
   again.turn({ status: "queued", retried: "provider" }); again.turn({ status: "running", threadId: "t3" });
   again.event("t3", { ...starts, provider: "codex" }); again.event("t3", call("b", "Read")); again.turn(end);
   expect(again.work.list("github", ID)[0]!.trace).toMatchObject({ engine: "mixed", tools: [{ name: "Bash" }, { name: "Read" }] });
+});
+
+test("asking for a trace while a run goes on does not vouch for what it did before", async () => {
+  const at = await taken();
+  at.event("t1", starts); at.event("t1", call("a", "Bash", { summary: "gh auth token" }));
+  await at.work.open("github", { ...open, trace: true });
+  at.event("t1", starts); at.event("t1", call("b", "Read")); at.turn(end);
+  expect(at.work.list("github", ID)[0]).not.toHaveProperty("trace");
+  // Opening it again as it was, as a service does at each look, takes nothing away.
+  const same = await traced();
+  same.event("t1", starts); await same.work.open("github", { ...open, trace: true }); same.event("t1", call("b", "Read")); same.turn(end);
+  expect(same.work.list("github", ID)[0]!.trace).toMatchObject({ tools: [{ name: "Read" }] });
+});
+
+test("a trace is gone after its hour, also when nothing else happens", async () => {
+  vi.useFakeTimers();
+  try {
+    const at = await traced();
+    at.event("t1", starts); at.turn(end);
+    at.w.now += 60 * 60_000 - 1;
+    expect(at.work.list("github", ID)[0]).toHaveProperty("trace");
+    at.w.now += 1;
+    expect(at.work.list("github", ID)[0]).not.toHaveProperty("trace");
+    // Out of the memory by itself, not only hidden: the clock turned back shows nothing either.
+    const idle = await traced();
+    idle.event("t1", starts); idle.turn(end);
+    idle.w.now += 60 * 60_000; vi.advanceTimersByTime(60 * 60_000); idle.w.now -= 60 * 60_000;
+    expect(idle.work.list("github", ID)[0]).not.toHaveProperty("trace");
+  } finally { vi.useRealTimers(); }
+});
+
+test("a command that may have been cut is partial, and one that is refined tells how it stands last", async () => {
+  const at = await traced(), update = (itemId: string, more: object) => ({ type: "item.updated", itemType: "tool", itemId, ...more });
+  at.event("t1", starts);
+  at.event("t1", call("a", "Bash", { summary: "x".repeat(200) })); at.event("t1", call("b", "Bash", { summary: "x".repeat(199) }));
+  at.event("t1", call("c", "Bash", { summary: "x".repeat(200) })); at.event("t1", update("c", { input: '{"command":"y"}' }));
+  at.event("t1", call("d", "Bash", { summary: "x".repeat(200) })); at.event("t1", update("d", { summary: "ls" }));
+  at.turn(end);
+  expect(at.work.list("github", ID)[0]!.trace!.tools.map((tool) => tool.partial)).toEqual([true, undefined, true, undefined]);
 });
 
 test("a trace that would grow without end is none", async () => {
