@@ -282,6 +282,25 @@ test("asking for a trace while a run goes on does not vouch for what it did befo
   expect(same.work.list("github", ID)[0]!.trace).toMatchObject({ tools: [{ name: "Read" }] });
 });
 
+test("turning the trace off and on again while a run goes on leaves no trace of it, wherever the run went meanwhile", async () => {
+  for (const moves of [true, false]) {
+    const at = await traced();
+    at.event("t1", starts); at.event("t1", call("a", "Read"));
+    await at.work.open("github", open);
+    if (moves) { at.turn({ status: "queued", retried: "provider" }); at.turn({ status: "running", threadId: "t3" }); at.event("t3", starts); at.event("t3", call("b", "Bash")); }
+    await at.work.open("github", { ...open, trace: true });
+    at.event(moves ? "t3" : "t1", starts); at.event(moves ? "t3" : "t1", call("c", "Read")); at.turn(end);
+    expect(at.work.list("github", ID)[0], String(moves)).not.toHaveProperty("trace");
+  }
+});
+
+test("a run that goes on after its end has no trace: what it did in between was closed out", async () => {
+  const at = await traced();
+  at.event("t1", starts); at.turn(end);
+  at.event("t1", call("a", "Bash")); at.turn({ status: "running", finishedAt: undefined }); at.event("t1", says("Done.")); at.turn(end);
+  expect(at.work.list("github", ID)[0]).not.toHaveProperty("trace");
+});
+
 test("a trace is gone after its hour, also when nothing else happens", async () => {
   vi.useFakeTimers();
   try {

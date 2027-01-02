@@ -33,8 +33,8 @@ export function traces(options: {
   const ofThread = (threadId: string) => [...held].find(([, one]) => one.threadId === threadId && one.endedAt === undefined);
   const drop = (run: string) => { held.delete(run); lost.add(run); };
   return {
-    /** A run that had begun before anybody listened: its beginning is unknown for good. */
-    missed(run: string): void { lost.add(run); },
+    /** A part of it went by unheard, so nobody can vouch for the run any more, whatever was heard before or is heard later. */
+    missed: drop,
     hear(event: RuntimeEvent): void {
       let [run, one] = ofThread(event.threadId) ?? [];
       if (!one) {
@@ -66,8 +66,8 @@ export function traces(options: {
         if (event.text && event.text.length <= SAID_MAX) trace.said = event.text; else delete trace.said;
       }
     },
-    /** It goes on after its end, so the trace does too. */
-    going(run: string): void { const one = held.get(run); if (one) delete one.endedAt; },
+    /** It is on its way. After an end it was closed for a while, so part of it may have gone by. */
+    going(run: string): void { if (held.get(run)?.endedAt !== undefined) drop(run); },
     /** Closed with the run: what somebody writes in the conversation afterwards is not the run's. */
     ended(run: string): void {
       const one = held.get(run);

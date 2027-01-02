@@ -41,7 +41,7 @@ Contract 1 of `server/lazurio/work.ts`: how another service of the same Environm
 - `folder`: the folder the run worked in, where it is known.
 - `said`: the bot's last message in the run, whole; missing above 20,000 characters or when it said nothing. Unlike `report`, nothing written there after the run gets in.
 
-It covers the run from its first start, or it is not there: after a restart of Bots in the middle of the run or after it, for a run that had begun before its source asked for the trace, with more than 500 calls, and from an hour after the end. **No `trace` means nobody can vouch for the run.** It may hold anything, is never written to the disk here, and the service should not write it either.
+It covers the run from its first start, or it is not there: after a restart of Bots in the middle of the run or after it, for a run that was on its way when its source turned the trace on or off, for one that went on after its end, with more than 500 calls, and from an hour after the end. **No `trace` means nobody can vouch for the run.** It may hold anything, is never written to the disk here, and the service should not write it either.
 
 An id that is not in the list is unknown here: never taken, or ended more than seven days ago.
 

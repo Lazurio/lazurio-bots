@@ -221,8 +221,8 @@ export function createWork(deps: WorkDeps) {
       const hook = door && fits(door, { ...wanted, webhookId: door.id }) ? door : door ? deps.webhooks.update(door.id, { ...PLAIN, eventTypes: [], ...wanted })! : deps.webhooks.create({ name: `Lazurio: ${source}`, ...wanted }).webhook;
       const opened: Source = { webhookId: hook.id, ...wanted, ...(body.trace === true ? { trace: true } : {}) };
       if (!fits(hook, opened)) refuse(500, "failed", "the source could not be set as the service wants it");
-      // What its runs on their way did until now, nobody heard.
-      if (opened.trace && !record.source(source)?.trace) for (const entry of record.all()) if (entry.source === source && !ENDED.has(entry.run.status) && begun(entry.run)) trace.missed(entry.run.id);
+      // Turned on or off in the middle of a run: a part of it is unheard either way.
+      if (opened.trace !== record.source(source)?.trace) for (const entry of record.all()) if (entry.source === source && !ENDED.has(entry.run.status) && begun(entry.run)) trace.missed(entry.run.id);
       record.open(source, opened);
       const ai = await aiOf(bot.id);
       return { bot: { id: bot.id, name: bot.name }, paused: !hook.enabled, ...(ai ? { ai } : {}) };
